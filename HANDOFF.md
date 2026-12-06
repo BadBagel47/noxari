@@ -21,7 +21,7 @@ Full historik med testbevis och commits: [docs/HANDOFF_LOG.md](docs/HANDOFF_LOG.
 
 ## Nästa steg
 
-Inga körklara förslag; fysisk kontroll av B-001 (Följ med kompassen) och F-078 väntar på användaren. Se [BACKLOG.md](BACKLOG.md). Parkerat: se backloggen. Fysisk mobilkontroll av allt från 2026-11-12 väntar på användaren.
+Körning A (F-079 steg 1, Stellarium-utredning) föreslagen; fysisk kontroll av B-001 (Följ med kompassen) och F-078 väntar på användaren. Se [BACKLOG.md](BACKLOG.md). Parkerat: se backloggen. Fysisk mobilkontroll av allt från 2026-11-12 väntar på användaren.
 
 ## Mål och arbetssätt
 
@@ -52,6 +52,7 @@ Inga körklara förslag; fysisk kontroll av B-001 (Följ med kompassen) och F-07
 - 2026-11-21 — Startvy (ändrar F-021): appen startar på Nu när solen har gått ner, annars på Kvällshimmel (F-078, byggt 2026-12-06; går att ändra under Tid och plats → När appen öppnas).
 - 2026-11-21 — Inget ”&” i rubriker, knappar eller andra texter i appen; skriv ”och” / ”and” (användarens beslut, projektregel i AGENTS.md).
 - 2026-12-06 — Telefonföljning (B-001, användarens ”Kör A”): kompassströmmen styr vyn direkt, rättad till sann nord med WMM2025; relativa strömmen bara som reserv; inga automatiska hopp. Ersätter regeln om den relativa sensormodellen i AGENTS.md.
+- 2026-12-06 — Lösningar från projekt med starkare licens (t.ex. Stellarium, AGPL/GPL) studeras bara i cleanroom: en session läser och skriver en beskrivning utan kod, en annan session som inte sett koden bygger från beskrivningen (F-079).
 
 ## Begränsningar och engångsåtgärder
 
