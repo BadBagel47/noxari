@@ -11,17 +11,17 @@ En mobilförst, Stellarium-inspirerad planetariewebbapp (React/TypeScript/Vite) 
 
 ## Senaste ändringar
 
-1. 2026-12-06 — F-078 + B-022: appen startar på Nu efter solnedgången (annars kvällshimlen, med förklaring och ”Visa nu”), klockslaget först i sökfältet, valet ”När appen öppnas”; vitest 4.1.12 (0 kända brister i testverktyget); fysisk kontroll kvar.
-2. 2026-11-20 — B-021 + F-077: objektets bana syns på alla zoomnivåer (till 200×) och klockslagen skrivs ”kl. 23” med tvärstreck på linjen; fysisk kontroll kvar.
-3. 2026-11-14 — B-001 upptagen igen: användarens riktningsrapport analyserad (hopp −55° och +116° vid automatisk rättning); förslag att följa kompassströmmen direkt väntar på godkännande; fynden rapporterade till geo-kit. Ingen kod ändrad.
-4. 2026-11-13 — B-020 + F-076: objektguiden i Obsidian-glas (kort, knappar, namnskylt som inte krockar med andra etiketter) och Guida slår på Följ i samma tryck på telefon; på dator stannar guiden i manuellt läge; fysisk kontroll kvar.
-5. 2026-11-13 — B-019 + F-075: visningsläget med glaskort och fri yta för objektet; 177 Caldwell- och namngivna djuprymdsobjekt (t.ex. Irisnebulosan) sökbara på alla namn; fysisk kontroll kvar.
+1. 2026-12-06 — B-001: Följ använder kompassen direkt (sann nord för vald plats, lätt utjämning); rörelsesensorn bara som reserv; inga automatiska hopp; riktningsrapport v3 med tiominutersspår; fysisk kontroll kvar.
+2. 2026-12-06 — F-078 + B-022: appen startar på Nu efter solnedgången (annars kvällshimlen, med förklaring och ”Visa nu”), klockslaget först i sökfältet, valet ”När appen öppnas”; vitest 4.1.12 (0 kända brister i testverktyget); fysisk kontroll kvar.
+3. 2026-11-20 — B-021 + F-077: objektets bana syns på alla zoomnivåer (till 200×) och klockslagen skrivs ”kl. 23” med tvärstreck på linjen; fysisk kontroll kvar.
+4. 2026-11-14 — B-001 upptagen igen: användarens riktningsrapport analyserad (hopp −55° och +116° vid automatisk rättning); förslag att följa kompassströmmen direkt väntar på godkännande; fynden rapporterade till geo-kit. Ingen kod ändrad.
+5. 2026-11-13 — B-020 + F-076: objektguiden i Obsidian-glas (kort, knappar, namnskylt som inte krockar med andra etiketter) och Guida slår på Följ i samma tryck på telefon; på dator stannar guiden i manuellt läge; fysisk kontroll kvar.
 
 Full historik med testbevis och commits: [docs/HANDOFF_LOG.md](docs/HANDOFF_LOG.md) och git.
 
 ## Nästa steg
 
-Körning A (B-001, följ kompassen direkt) väntar på användarens godkännande; se [BACKLOG.md](BACKLOG.md). Parkerat: se backloggen. Fysisk mobilkontroll av allt från 2026-11-12 väntar på användaren.
+Inga körklara förslag; fysisk kontroll av B-001 (Följ med kompassen) och F-078 väntar på användaren. Se [BACKLOG.md](BACKLOG.md). Parkerat: se backloggen. Fysisk mobilkontroll av allt från 2026-11-12 väntar på användaren.
 
 ## Mål och arbetssätt
 
@@ -51,6 +51,7 @@ Körning A (B-001, följ kompassen direkt) väntar på användarens godkännande
 - 2026-11-14 — B-001 (riktningsfel med Följ) tas upp igen på användarens begäran; analys först, ändring av sensorlogiken först efter godkänt förslag. Fynd rapporteras också till geo-kit (publikt: bara sammanfattade mätvärden, inga råa loggar).
 - 2026-11-21 — Startvy (ändrar F-021): appen startar på Nu när solen har gått ner, annars på Kvällshimmel (F-078, byggt 2026-12-06; går att ändra under Tid och plats → När appen öppnas).
 - 2026-11-21 — Inget ”&” i rubriker, knappar eller andra texter i appen; skriv ”och” / ”and” (användarens beslut, projektregel i AGENTS.md).
+- 2026-12-06 — Telefonföljning (B-001, användarens ”Kör A”): kompassströmmen styr vyn direkt, rättad till sann nord med WMM2025; relativa strömmen bara som reserv; inga automatiska hopp. Ersätter regeln om den relativa sensormodellen i AGENTS.md.
 
 ## Begränsningar och engångsåtgärder
 

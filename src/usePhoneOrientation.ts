@@ -5,12 +5,13 @@ import {deviceDirection, orientationSampleTime, PhoneDirectionTracker, type Dire
 import type {ViewDirection} from './skyProjection';
 import {DirectionReportLog} from './directionReport';
 
-export type SensorStatus = 'off' | 'requesting' | 'waiting' | 'retrying' | 'error' | 'align' | 'tracking' | 'paused' | 'denied' | 'unavailable' | 'missing' | 'recalibrate';
+export type SensorStatus = 'off' | 'requesting' | 'waiting' | 'retrying' | 'error' | 'align' | 'tracking' | 'paused' | 'denied' | 'unavailable' | 'missing';
 type Startup = {phase: 'idle' | 'requesting' | 'listening' | 'retrying' | 'receiving' | 'denied' | 'permission-error' | 'unavailable' | 'missing' | 'stopped'; listenerRestarts: number; receivedEvents: number; usableDirections: number};
 const newStartup = (): Startup => ({phase: 'idle', listenerRestarts: 0, receivedEvents: 0, usableDirections: 0});
 type SensorConstructor = typeof DeviceOrientationEvent & {requestPermission?: () => Promise<string>};
 
-export function usePhoneOrientation(enabled: boolean, onDirection: (view: ViewDirection) => void, frames: SkyFrames) {
+/** @param declination magnetic declination at the selected place (WMM2025), so the compass gives true north. */
+export function usePhoneOrientation(enabled: boolean, onDirection: (view: ViewDirection) => void, frames: SkyFrames, declination = 0) {
   const startup = useRef<Startup>(newStartup());
   const publishKey = useRef(Symbol('phone publication'));
   const [status, setStatus] = useState<SensorStatus>('off');
@@ -21,9 +22,8 @@ export function usePhoneOrientation(enabled: boolean, onDirection: (view: ViewDi
   const lastDiagnostics = useRef(diagnostics);
   const refreshDiagnostics = (force = false) => {
     const now = performance.now(), next = tracker.current.diagnostics(now);
-    if (force || now - uiAt.current >= 200 || next.reason !== lastDiagnostics.current.reason
-      || next.reference !== lastDiagnostics.current.reference || next.compassReady !== lastDiagnostics.current.compassReady
-      || next.autoCorrections !== lastDiagnostics.current.autoCorrections || next.check !== lastDiagnostics.current.check) {
+    if (force || now - uiAt.current >= 200 || next.reference !== lastDiagnostics.current.reference
+      || next.compassReady !== lastDiagnostics.current.compassReady || next.check !== lastDiagnostics.current.check) {
       uiAt.current = now; lastDiagnostics.current = next; setDiagnostics(next);
     }
     return next;
@@ -32,6 +32,9 @@ export function usePhoneOrientation(enabled: boolean, onDirection: (view: ViewDi
   const generation = useRef(0);
   const last = useRef<ReturnType<typeof deviceDirection>>(null);
   const tracker = useRef(new PhoneDirectionTracker());
+  const declinationRef = useRef(declination);
+  declinationRef.current = declination;
+  useEffect(() => { tracker.current.setDeclination(declination); }, [declination]);
   const running = useRef(false), following = useRef(false), requesting = useRef(false);
   const allowed = useRef(enabled);
   allowed.current = enabled;
@@ -59,7 +62,6 @@ export function usePhoneOrientation(enabled: boolean, onDirection: (view: ViewDi
   const publish = () => {
     if (!allowed.current || !following.current) return;
     const check = refreshDiagnostics();
-    if (check.reason) { setNeedsAlignment(true); setStatus('recalibrate'); return; }
     if (check.motionAgeMs !== null && check.motionAgeMs > 500) { setStatus('waiting'); return; }
     const direction = last.current;
     if (direction?.absolute) {
@@ -80,7 +82,7 @@ export function usePhoneOrientation(enabled: boolean, onDirection: (view: ViewDi
   const alignNorth = () => applyReference('north');
   const useCompass = () => applyReference('compass');
   const downloadReport = () => {
-    const data = {application: 'Noxari', reportVersion: 2, createdAt: new Date().toISOString(), sessionActive: running.current,
+    const data = {application: 'Noxari', reportVersion: 3, createdAt: new Date().toISOString(), sessionActive: running.current,
       following: following.current, viewEnabled: allowed.current,
       startup: {...startup.current}, diagnostics: tracker.current.diagnostics(), ...report.current.snapshot()};
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], {type: 'application/json'}));
@@ -111,6 +113,7 @@ export function usePhoneOrientation(enabled: boolean, onDirection: (view: ViewDi
     if (token !== generation.current) return;
     requesting.current = false;
     tracker.current = new PhoneDirectionTracker();
+    tracker.current.setDeclination(declinationRef.current);
     report.current = new DirectionReportLog(); refreshDiagnostics(true);
     running.current = true; following.current = true;
     let lastAt = performance.now();
@@ -131,13 +134,12 @@ export function usePhoneOrientation(enabled: boolean, onDirection: (view: ViewDi
       report.current.recordSample({receivedAtMs: now, sampleAtMs: sampleAt, source: event.type,
         rawAbsolute: reading.absolute, input, direction, check, following: following.current,
         viewEnabled: allowed.current}, transitions.length > 0);
-      // Recovery changes the reference, not whether the user chose to follow.
-      if (check.reason) { setNeedsAlignment(true); setStatus('recalibrate'); }
+      report.current.recordTrace(now, direction ?? tracker.current.direction(), check);
       if (direction) { startup.current.usableDirections++; startup.current.phase = 'receiving'; last.current = direction; lastAt = now; setNeedsAlignment(!direction.absolute);
-        if (!allowed.current && !check.reason) setStatus(direction.absolute ? 'tracking' : 'align');
+        if (!allowed.current) setStatus(direction.absolute ? 'tracking' : 'align');
       }
-      if (!check.reason && check.motionAgeMs !== null && check.motionAgeMs > 500 && following.current && allowed.current) setStatus('waiting');
-      if ((!direction && !check.reason) || !following.current || !allowed.current) return;
+      if (check.motionAgeMs !== null && check.motionAgeMs > 500 && following.current && allowed.current) setStatus('waiting');
+      if (!direction || !following.current || !allowed.current) return;
       frames.enqueue(publishKey.current, publish, 'phone-publication');
     };
     const attach = () => {
@@ -150,8 +152,7 @@ export function usePhoneOrientation(enabled: boolean, onDirection: (view: ViewDi
     };
     const timeout = window.setInterval(() => {
       const check = refreshDiagnostics();
-      if (check.reason) { setNeedsAlignment(true); setStatus('recalibrate'); }
-      else if (check.motionAgeMs !== null && check.motionAgeMs > 500 && following.current && allowed.current) setStatus('waiting');
+      if (check.motionAgeMs !== null && check.motionAgeMs > 500 && following.current && allowed.current) setStatus('waiting');
       const silentFor = performance.now() - lastAt;
       if (silentFor >= 8000) { stop(); startup.current.phase = 'missing'; setStatus('missing'); }
       else if (startup.current.usableDirections === 0 && startup.current.listenerRestarts < 7) {
@@ -168,5 +169,5 @@ export function usePhoneOrientation(enabled: boolean, onDirection: (view: ViewDi
       clearInterval(timeout); frames.cancelUpdate(publishKey.current);
     };
   };
-  return {status, start, stop, takeManualControl, alignNorth, useCompass, downloadReport, diagnostics, hasReport: report.current.hasData || startup.current.phase !== 'idle', needsAlignment, active: ['requesting', 'waiting', 'retrying', 'align', 'tracking', 'recalibrate'].includes(status)};
+  return {status, start, stop, takeManualControl, alignNorth, useCompass, downloadReport, diagnostics, hasReport: report.current.hasData || startup.current.phase !== 'idle', needsAlignment, active: ['requesting', 'waiting', 'retrying', 'align', 'tracking'].includes(status)};
 }

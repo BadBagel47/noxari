@@ -1,0 +1,7 @@
+World Magnetic Model WMM2025
+Produced by the NOAA National Centers for Environmental Information (NCEI) and the British Geological Survey (BGS).
+Source: https://www.ncei.noaa.gov/products/world-magnetic-model (WMM.COF, epoch 2025.0, valid 2025.0-2030.0).
+The model coefficients are in the public domain (U.S. Government work).
+
+Noxari uses them in src/wmm.ts (copied from the owner's geo-kit) to add the magnetic declination at the
+selected place to compass headings, so phone following uses true north. Computed on the device; no data is sent.

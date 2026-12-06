@@ -31,6 +31,9 @@ Tidigare `HANDOVER.md`, flyttad oförändrad vid anpassningen till agentregler v
 - 2026-12-06 — Flyttat från HANDOFF.md: 2026-11-13 — F-067 + F-068 + F-070 + F-071: ett val för detaljnivå, Lager som lista, zoom visar alltid mer detalj (synlig zoomkontroll), plats/tid i sökfältet, felsökning hopfälld i Mer; fysisk kontroll kvar.
 - 2026-12-06 — F-078 + B-022 (Opus, ”Kör B och C”): se BACKLOG. `scripts/verify_test_defaults.mjs` provar nu dagsstart (Ikväll), start efter solnedgång (Nu) och midnattssol i startmeddelandet.
 
+- 2026-12-06 — Flyttat från HANDOFF.md: 2026-11-13 — B-019 + F-075: visningsläget med glaskort och fri yta för objektet; 177 Caldwell- och namngivna djuprymdsobjekt (t.ex. Irisnebulosan) sökbara på alla namn; fysisk kontroll kvar.
+- 2026-12-06 — B-001 (Opus, ”Kör A”): ny `PhoneDirectionTracker` i `src/deviceDirection.ts` (kompass först, vektorutjämning 150/450 ms, reserv på relativa strömmen efter 1 s, manuell offset); `src/wmm.ts` från geo-kit; `usePhoneOrientation(..., declination)`; `DirectionReportLog.recordTrace`; `PhoneControls` omskriven; status `recalibrate` borttagen. Webbläsarskripten strömmar nu poser i 800 ms (utjämningen). 260 tester; verify_test_defaults, verify_startup_focus, verify_horizon_gpu och funktionsflöden 15/15.
+
 ## Agentregler och inventering
 
 - **Agentregler:** v1.4 inlästa 2026-11-12. Repot hade inte följt agentreglerna tidigare; anpassning pågår (se ”Pending adaptation”).

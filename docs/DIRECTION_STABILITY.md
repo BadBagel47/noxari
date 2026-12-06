@@ -1,6 +1,16 @@
 # Direction stability and recalibration
 
-**2026-11-14 status: B-001 — taken up again by the user.** A new physical report was analysed (section below). No sensor code has been changed by that analysis; the proposal waits for the user's approval in [BACKLOG.md](../BACKLOG.md). Earlier status (2026-10-31): paused by the user; the deployed implementation and the evidence below were kept.
+**2026-12-06 status: B-001 — new model built (user's “Kör A”); physical check pending.** Following now uses the north-referenced stream directly; see “Compass-first following, 2026-12-06” below. The sections after it describe the earlier stored-offset model and its evidence and are kept as history.
+
+## Compass-first following, 2026-12-06
+
+- **Drives the view:** `deviceorientationabsolute` (Android) or `webkitCompassHeading` (iOS, accuracy ≤ 25°), through the same back-of-phone maths as before. Light exponential smoothing of the pointing vector (150 ms; 450 ms for 1.2 s after a hand-over between streams), so a change is never a single step.
+- **True north:** the compass gives magnetic north; the app adds the declination at the selected place from WMM2025 (NOAA/BGS, public domain, `src/wmm.ts` from geo-kit). Stockholm 2026 is about +7–8°. Computed on the device; nothing is sent.
+- **Relative stream:** used only while no compass reading is newer than 1 s, with the offset learned from the last fresh pair (≤ 150 ms apart). On a browser with no compass at all, the view waits 1 s, then asks for “Align north”. The relative stream never corrects the compass.
+- **Removed:** the 20°/1.5 s disagreement check, the “Check north” hold and the one-step automatic re-anchor (the −55° and +116° jumps in the 2026-11-14 report).
+- **Kept:** permission in the tap, startup retries, the 500 ms waiting state, the 8 s timeout, listener cleanup, “Align north” (manual offset on top of the compass until “Use the compass again”) and the local report. Report version 3 adds a sparse trace (one entry per second, last 10 minutes) and freezes readings around hand-overs between compass and relative stream.
+- **Checked:** unit tests incl. the report-shaped case (relative stream drifting 116° from a steady compass gives no step larger than 0.5° between frames and no hold), NOAA test values for WMM2025, browser flows with streamed simulated orientation. Not checked: a real phone. After a fast movement the compass itself may need a few seconds to settle (2026-11-14 report); that is now visible as a short drift instead of a jump.
+
 
 ## Physical report analysis, 2026-11-14
 

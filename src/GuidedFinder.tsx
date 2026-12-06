@@ -36,7 +36,7 @@ export function GuidedFinder({object, position, nextRise, location, view, width,
   const mode = phone.status === 'tracking' ? (sv ? 'Följer telefonen' : 'Following phone')
     : phone.status === 'paused' ? (sv ? 'Följning pausad' : 'Following paused')
     : ['requesting', 'waiting', 'retrying'].includes(phone.status) ? (sv ? 'Startar följning…' : 'Starting to follow…')
-    : phone.status === 'align' || phone.status === 'recalibrate' ? (sv ? 'Följer – kalibrera norr' : 'Following – align north')
+    : phone.status === 'align' ? (sv ? 'Följer – rikta mot norr' : 'Following – align north')
     : (sv ? 'Manuell vy · dra mot pilen' : 'Manual view · drag toward the arrow');
 
   return <div className={`guided-finder ${guidance.centered ? 'is-centered' : ''} ${guidance.belowHorizon ? 'is-below' : ''}`}>

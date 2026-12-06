@@ -31,226 +31,173 @@ export function deviceDirection(reading: OrientationReading): (ViewDirection & {
 }
 
 type Direction = NonNullable<ReturnType<typeof deviceDirection>>;
-type Sample = {value: Direction; raw: Direction; at: number; frame: boolean; independent: boolean};
-type UncertaintyReason = 'reference-changed' | 'source-changed' | 'disagreement';
+type Pose = {heading: number; pitch: number; at: number};
 export type DirectionTransition = {
   id: number; atMs: number;
-  kind: 'initial-compass' | 'manual-north' | 'compass-reference' | 'disagreement-start' | 'uncertain' | 'auto-reanchor';
-  reason: UncertaintyReason | null;
-  reference: 'none' | 'compass' | 'manual';
-  offsetBeforeDegrees: number | null; offsetAfterDegrees: number | null;
+  kind: 'compass-start' | 'manual-north' | 'compass-reference' | 'relative-fallback' | 'compass-restored';
+  reference: DirectionDiagnostics['reference'];
   headingBeforeDegrees: number | null; headingAfterDegrees: number | null;
-  differenceDegrees: number | null; correctionDegrees: number | null;
+  /** Manual offset or relative-to-compass offset in use after the transition, when there is one. */
+  offsetDegrees: number | null;
 };
 export type DirectionDiagnostics = {
-  motionSource: 'relative' | 'earth' | 'compass' | 'none';
+  /** What drives the view: the north-referenced stream, the relative stream as a stand-in, or nothing yet. */
+  source: 'compass' | 'relative' | 'none';
   reference: 'none' | 'compass' | 'manual';
-  referenceAgeMs: number | null;
-  check: 'waiting' | 'no-compass' | 'manual-only' | 'checking' | 'consistent' | 'compass-only' | 'uncertain';
-  reason: UncertaintyReason | null;
+  check: 'waiting' | 'compass' | 'relative-fallback' | 'relative-only' | 'manual';
+  /** Relative stream (with its last paired offset) minus the compass: information only, never used to move the view. */
   differenceDegrees: number | null;
   compassReady: boolean;
   motionAgeMs: number | null;
   compassAgeMs: number | null;
-  autoCorrections: number;
-  lastAutoCorrectionDegrees: number | null;
-  lastAutoCorrectionAgeMs: number | null;
+  /** Magnetic declination added to compass headings (true north), from WMM2025 at the selected place. */
+  declinationDegrees: number;
+  manualOffsetDegrees: number | null;
 };
 const delta = (a: number, b: number) => (a - b + 540) % 360 - 180;
-const fresh = (sample: Sample | null, now: number) => Boolean(sample && now - sample.at >= 0 && now - sample.at <= 500);
+/** Compass data older than this hands the view to the relative stream. */
+export const COMPASS_STALE_MS = 1000;
+const PAIR_MS = 150;
+const SMOOTH_MS = 150, SWITCH_SMOOTH_MS = 450, SWITCH_WINDOW_MS = 1200;
+const unit = (heading: number, pitch: number): [number, number, number] => {
+  const h = heading * Math.PI / 180, p = pitch * Math.PI / 180;
+  return [Math.cos(p) * Math.sin(h), Math.cos(p) * Math.cos(h), Math.sin(p)];
+};
 
-// Relative motion drives the view. Absolute readings independently check its
-// reference; they never continuously pull a settled view back toward north.
+/**
+ * B-001 (2026-12-06): follow the north-referenced stream directly, with light vector smoothing,
+ * as geo-kit does. The relative stream is only a stand-in while compass data is missing; its offset
+ * is learned from fresh paired readings and it never corrects the compass. Headings are true north:
+ * the compass (magnetic) plus the declination at the place. A manual "Align north" adds a fixed
+ * offset until the user returns to the compass. No automatic jumps, no uncertainty hold.
+ */
 export class PhoneDirectionTracker {
-  private motion: Sample | null = null;
-  private compass: Sample | null = null;
-  private motionHistory: Sample[] = [];
-  private compassHistory: Sample[] = [];
-  private fallbackHistory: Sample[] = [];
-  private northOffset: number | null = null;
-  private origin: DirectionDiagnostics['reference'] = 'none';
-  private referenceAt = 0;
-  private compassBias: number | null = null;
-  private uncertain: DirectionDiagnostics['reason'] = null;
-  private mismatchSince: number | null = null;
-  private lastMismatchAt: number | null = null;
+  private compass: Pose | null = null;
+  private relative: Pose | null = null;
+  private pairOffset: number | null = null;
+  private declination = 0;
+  private manual: number | null = null;
+  private fallback = false;
+  private switchAt = -Infinity;
+  private smoothed: [number, number, number] | null = null;
+  private smoothedAt: number | null = null;
+  private lastBase: {heading: number; pitch: number; magnetic: boolean} | null = null;
+  private firstAt: number | null = null;
+  private output: Direction | null = null;
   private transitions: DirectionTransition[] = [];
   private transitionId = 0;
-  private autoCorrections = 0;
-  private lastAutoAt = -Infinity;
-  private lastAutoDegrees: number | null = null;
 
   takeTransitions() { return this.transitions.splice(0); }
-  private record(kind: DirectionTransition['kind'], now: number, beforeOffset: number | null,
-    beforeHeading: number | null, difference: number | null = null, reason = this.uncertain) {
-    const afterHeading = this.northOffset === null ? null : this.direction()?.heading ?? null;
-    this.transitions.push({id: ++this.transitionId, atMs: now, kind, reason, reference: this.origin,
-      offsetBeforeDegrees: beforeOffset, offsetAfterDegrees: this.northOffset,
-      headingBeforeDegrees: beforeHeading, headingAfterDegrees: afterHeading, differenceDegrees: difference,
-      correctionDegrees: beforeHeading === null || afterHeading === null ? null : delta(afterHeading, beforeHeading)});
+  private record(kind: DirectionTransition['kind'], now: number, before: number | null, offset: number | null) {
+    this.transitions.push({id: ++this.transitionId, atMs: now, kind, reference: this.reference(),
+      headingBeforeDegrees: before, headingAfterDegrees: this.output?.heading ?? null, offsetDegrees: offset});
     if (this.transitions.length > 32) this.transitions.shift();
   }
+  private reference(): DirectionDiagnostics['reference'] { return this.manual !== null ? 'manual' : this.compass ? 'compass' : 'none'; }
+  private compassFresh(now: number) { return Boolean(this.compass && now - this.compass.at >= -5 && now - this.compass.at <= COMPASS_STALE_MS); }
 
-  private append(history: Sample[], sample: Sample) {
-    // Privacy-reduced browser clocks can give successive events equal stamps.
-    // Keep the newest pose without counting duplicates as a stability window.
-    if (history[history.length - 1]?.at === sample.at) history[history.length - 1] = sample;
-    else history.push(sample);
-    while (history.length > 240 || history[0].at < sample.at - 2400) history.shift();
-  }
-  private stable(history: Sample[], now: number, maxAge = 500) {
-    const last = history[history.length - 1];
-    if (!last || now - last.at < 0 || now - last.at > maxAge) return false;
-    const window = history.filter(sample => sample.at >= last.at - 1200);
-    return window.length >= 2 && last.at - window[0].at >= 800
-      && window.every(sample => Math.abs(delta(sample.value.heading, last.value.heading)) <= 3 && Math.abs(sample.value.pitch - last.value.pitch) <= 3);
-  }
-  private paired(now: number) {
-    return Boolean(this.motion && this.compass && fresh(this.motion, now) && fresh(this.compass, now)
-      && Math.abs(this.motion.at - this.compass.at) <= 150
-      && Math.abs(this.motion.value.pitch) < 75 && Math.abs(this.compass.value.pitch) < 75
-      && Math.abs(this.motion.value.pitch - this.compass.value.pitch) <= 8);
-  }
-  private compassReady(now: number) {
-    return this.motion
-      ? this.paired(now) && this.stable(this.motionHistory, now) && this.stable(this.compassHistory, now)
-      : fresh(this.compass, now) && this.stable(this.fallbackHistory, now) && this.stable(this.compassHistory, now);
-  }
-  private invalidate(reason: UncertaintyReason, now: number, difference: number | null = null) {
-    if (this.uncertain) return;
-    this.uncertain = reason;
-    this.mismatchSince = null;
-    this.lastMismatchAt = null;
-    this.record('uncertain', now, this.northOffset, this.direction()?.heading ?? null, difference);
-  }
-  private anchor(offset: number, origin: 'compass' | 'manual', now: number,
-    kind: DirectionTransition['kind'], difference: number | null = null) {
-    const beforeOffset = this.northOffset, beforeHeading = beforeOffset === null ? null : this.direction()?.heading ?? null;
-    const reason = this.uncertain;
-    this.northOffset = wrapHeading(offset); this.origin = origin; this.referenceAt = now;
-    this.uncertain = null; this.mismatchSince = null;
-    this.lastMismatchAt = null;
-    if (kind === 'auto-reanchor') {
-      this.autoCorrections++; this.lastAutoAt = now;
-      this.lastAutoDegrees = delta(this.direction()!.heading, beforeHeading!);
-    }
-    this.record(kind, now, beforeOffset, beforeHeading, difference, reason);
-  }
+  setDeclination(degrees: number) { if (Number.isFinite(degrees)) this.declination = degrees; }
 
   update(reading: OrientationReading, source: string, at = performance.now(), now = at): ReturnType<typeof deviceDirection> {
     if (!Number.isFinite(at) || !Number.isFinite(now) || at > now + 5) return null;
-    const raw = deviceDirection({...reading, webkitCompassHeading: undefined});
     const referenced = deviceDirection(reading);
-    if (!raw || !referenced) return null;
-    const sample: Sample = {value: raw, raw, at, frame: reading.absolute === true,
-      independent: source !== 'deviceorientation' || (typeof reading.webkitCompassHeading === 'number' && Number.isFinite(reading.webkitCompassHeading))};
-    const isMotion = source === 'deviceorientation';
-    const before = this.northOffset;
-    if (isMotion) {
-      if (this.motion && at < this.motion.at) return null;
-      if (!this.motion && this.compass && this.northOffset !== null) {
-        // Preserve the last display direction during a late source handoff,
-        // but do not silently trust a reference from a different pose/frame.
-        this.northOffset = wrapHeading(this.compass.raw.heading + this.northOffset - raw.heading);
-        this.invalidate('source-changed', now);
-      }
-      if (this.motion && this.northOffset !== null && sample.frame !== this.motion.frame
-        && Math.abs(raw.pitch) < 75 && Math.abs(this.motion.value.pitch) < 75
-        && Math.abs(delta(raw.heading, this.motion.value.heading)) > 30) {
-        this.invalidate('reference-changed', now);
-        this.motionHistory = [];
-      }
-      this.motion = sample;
-      this.append(this.motionHistory, sample);
+    if (!referenced) return null;
+    this.firstAt ??= now;
+    if (referenced.absolute && !(typeof reading.webkitCompassAccuracy === 'number' && reading.webkitCompassAccuracy > 25)) {
+      if (this.compass && at < this.compass.at) return null;
+      const first = !this.compass;
+      this.compass = {heading: referenced.heading, pitch: referenced.pitch, at};
+      if (this.relative && Math.abs(this.relative.at - at) <= PAIR_MS) this.pairOffset = delta(this.compass.heading, this.relative.heading);
+      const before = this.output?.heading ?? null;
+      if (this.fallback) { this.fallback = false; this.switchAt = now; }
+      const out = this.publish(this.compass.heading, this.compass.pitch, true, at);
+      if (first) this.record('compass-start', now, before, this.manual);
+      else if (this.switchAt === now) this.record('compass-restored', now, before, this.manual);
+      return out;
     }
-    const accuracy = reading.webkitCompassAccuracy;
-    const badCompass = typeof reading.webkitCompassHeading === 'number' && (!Number.isFinite(reading.webkitCompassHeading)
-      || (accuracy !== undefined && (!Number.isFinite(accuracy) || accuracy < 0 || accuracy > 25)));
-    if (referenced.absolute && !badCompass && (!this.compass || at > this.compass.at
-      || (at === this.compass.at && (sample.independent || !this.compass.independent)))) {
-      this.compass = {...sample, value: referenced};
-      this.append(this.compassHistory, this.compass);
-      this.append(this.fallbackHistory, sample);
+    // Only the relative stream (deviceorientation without a compass) reaches this point.
+    if (source !== 'deviceorientation' && !reading.webkitCompassHeading) return null;
+    const raw = deviceDirection({...reading, absolute: false, webkitCompassHeading: undefined})!;
+    if (this.relative && at < this.relative.at) return null;
+    this.relative = {heading: raw.heading, pitch: raw.pitch, at};
+    if (this.compass && Math.abs(this.compass.at - at) <= PAIR_MS) this.pairOffset = delta(this.compass.heading, raw.heading);
+    if (this.compassFresh(now)) return null;
+    // At start-up, give the compass a moment before treating the browser as relative-only.
+    if (!this.compass && this.manual === null && now - this.firstAt! < COMPASS_STALE_MS) return null;
+    const known = this.pairOffset !== null;
+    if (this.compass && !this.fallback) {
+      const before = this.output?.heading ?? null;
+      this.fallback = true; this.switchAt = now;
+      const out = this.publish(raw.heading + (this.pairOffset ?? 0), raw.pitch, known, at);
+      this.record('relative-fallback', now, before, this.pairOffset);
+      return out;
     }
-    this.evaluate(now);
-    return isMotion || !this.motion || before !== this.northOffset ? this.direction() : null;
+    return this.publish(raw.heading + (this.pairOffset ?? 0), raw.pitch, known, at);
   }
 
-  private evaluate(now: number) {
-    const primary = this.motion ?? this.compass;
-    if (this.northOffset === null && !this.uncertain && primary && this.compassReady(now)) {
-      this.anchor(this.compass!.value.heading - primary.raw.heading, 'compass', now, 'initial-compass');
-      this.compassBias = 0;
+  /** Magnetic (or, for relative-only devices, arbitrary) base heading → true north, manual offset, smoothing. */
+  private publish(base: number, pitch: number, magnetic: boolean, at: number): Direction {
+    this.lastBase = {heading: base, pitch, magnetic};
+    const heading = wrapHeading(base + (magnetic ? this.declination : 0) + (this.manual ?? 0));
+    const target = unit(heading, pitch);
+    const dt = this.smoothedAt === null ? Infinity : Math.max(0, at - this.smoothedAt);
+    this.smoothedAt = at;
+    const tau = at - this.switchAt < SWITCH_WINDOW_MS ? SWITCH_SMOOTH_MS : SMOOTH_MS;
+    if (!this.smoothed || !Number.isFinite(dt) || dt > 1000) this.smoothed = target;
+    else {
+      const k = 1 - Math.exp(-dt / tau), s = this.smoothed;
+      const next: [number, number, number] = [s[0] + (target[0] - s[0]) * k, s[1] + (target[1] - s[1]) * k, s[2] + (target[2] - s[2]) * k];
+      const n = Math.hypot(...next);
+      this.smoothed = n > 1e-6 ? [next[0] / n, next[1] / n, next[2] / n] : target;
     }
-    if (this.northOffset === null || (this.uncertain && this.uncertain !== 'disagreement')
-      || !this.motion || this.compassBias === null || !this.compass?.independent) return;
-    if (!this.compassReady(now)) {
-      // Sparse compass streams may leave gaps between valid pairs. Keep only
-      // recent evidence while both poses remain stable; motion cancels it.
-      if (!this.stable(this.motionHistory, now) || !this.stable(this.compassHistory, now, 1500)
-        || this.lastMismatchAt === null || now - this.lastMismatchAt > 1500) {
-        this.mismatchSince = null; this.lastMismatchAt = null;
-      }
-      return;
-    }
-    const difference = delta(this.motion.value.heading + this.northOffset, this.compass!.value.heading + this.compassBias);
-    if (Math.abs(difference) < 20) { this.mismatchSince = null; this.lastMismatchAt = null; return; }
-    if (this.mismatchSince === null) {
-      this.mismatchSince = now;
-      this.record('disagreement-start', now, this.northOffset, this.direction()!.heading, difference);
-    }
-    this.lastMismatchAt = now;
-    if (now - this.mismatchSince >= 1500) {
-      this.invalidate('disagreement', now, difference);
-      // One checked correction, never a continuous compass pull. Manual north
-      // and reference/source changes still need explicit user recovery.
-      if (this.origin === 'compass' && now - this.lastAutoAt >= 10000) {
-        this.anchor(this.compass!.value.heading - this.motion.raw.heading, 'compass', now, 'auto-reanchor', difference);
-        this.compassBias = 0;
-      }
-    }
+    const [east, north, up] = this.smoothed;
+    this.output = {heading: Math.hypot(east, north) < 1e-6 ? heading : wrapHeading(Math.atan2(east, north) * 180 / Math.PI),
+      pitch: Math.asin(Math.max(-1, Math.min(1, up))) * 180 / Math.PI, absolute: magnetic || this.manual !== null};
+    return this.output;
+  }
+  /** A user action applies at once (no glide): the new reference is what they asked for. */
+  private republish(now: number) {
+    if (!this.lastBase) return null;
+    this.smoothed = null;
+    return this.publish(this.lastBase.heading, this.lastBase.pitch, this.lastBase.magnetic, this.smoothedAt ?? now);
   }
 
+  /** The back of the phone points at known true north: hold that until the user returns to the compass. */
   alignNorth(now = performance.now()): ReturnType<typeof deviceDirection> {
-    const primary = this.motion ?? this.compass;
-    if (!primary || !fresh(primary, now)) return null;
-    this.anchor(-primary.raw.heading, 'manual', now, 'manual-north');
-    // A manual true-north reference may deliberately differ from magnetic
-    // north. Capture that bias only from fresh, stationary paired readings.
-    this.compassBias = this.compassReady(now) ? delta(0, this.compass!.value.heading) : null;
-    return this.direction();
+    const fresh = this.compassFresh(now) || Boolean(this.relative && now - this.relative.at <= 500);
+    if (!this.lastBase || !fresh) return null;
+    const before = this.output?.heading ?? null;
+    this.manual = wrapHeading(-(this.lastBase.heading + (this.lastBase.magnetic ? this.declination : 0)));
+    const out = this.republish(now);
+    this.record('manual-north', now, before, this.manual);
+    return out;
   }
 
+  /** Drop a manual north and follow the compass again. */
   useCompass(now = performance.now()): ReturnType<typeof deviceDirection> {
-    if (!this.compassReady(now)) return null;
-    const primary = this.motion ?? this.compass!;
-    this.anchor(this.compass!.value.heading - primary.raw.heading, 'compass', now, 'compass-reference');
-    this.compassBias = 0;
-    return this.direction();
+    if (!this.compassFresh(now)) return null;
+    const before = this.output?.heading ?? null;
+    this.manual = null;
+    this.lastBase = {heading: this.compass!.heading, pitch: this.compass!.pitch, magnetic: true};
+    this.fallback = false;
+    const out = this.republish(now);
+    this.record('compass-reference', now, before, null);
+    return out;
   }
 
   diagnostics(now = performance.now()): DirectionDiagnostics {
-    // Diagnostics are read-only: corrections happen on received sensor data.
-    const primary = this.motion ?? this.compass;
-    const paired = this.paired(now);
-    const difference = paired && this.compass?.independent && this.northOffset !== null && this.compassBias !== null
-      ? delta(this.motion!.value.heading + this.northOffset, this.compass!.value.heading + this.compassBias) : null;
-    const check: DirectionDiagnostics['check'] = this.uncertain ? 'uncertain' : !primary ? 'waiting'
-      : !this.motion ? 'compass-only' : !fresh(this.compass, now) ? 'no-compass' : !this.compass?.independent ? 'compass-only'
-      : this.origin === 'manual' && this.compassBias === null ? 'manual-only'
-      : this.northOffset !== null && this.compassReady(now) && difference !== null && Math.abs(difference) < 20 ? 'consistent' : 'checking';
-    return {motionSource: this.motion ? this.motion.frame ? 'earth' : 'relative' : this.compass ? 'compass' : 'none',
-      reference: this.origin, referenceAgeMs: this.origin === 'none' ? null : Math.max(0, now - this.referenceAt),
-      check, reason: this.uncertain, differenceDegrees: difference, compassReady: this.compassReady(now),
+    const compassFresh = this.compassFresh(now);
+    const source: DirectionDiagnostics['source'] = compassFresh ? 'compass' : this.relative ? 'relative' : this.compass ? 'compass' : 'none';
+    const difference = compassFresh && this.relative && this.pairOffset !== null && now - this.relative.at <= 500
+      ? delta(this.relative.heading + this.pairOffset, this.compass!.heading) : null;
+    const check: DirectionDiagnostics['check'] = !this.output ? 'waiting' : this.manual !== null ? 'manual'
+      : source === 'compass' ? 'compass' : this.compass ? 'relative-fallback' : 'relative-only';
+    const primary = source === 'relative' ? this.relative : this.compass;
+    return {source, reference: this.reference(), check, differenceDegrees: difference, compassReady: compassFresh,
       motionAgeMs: primary ? Math.max(0, now - primary.at) : null,
       compassAgeMs: this.compass ? Math.max(0, now - this.compass.at) : null,
-      autoCorrections: this.autoCorrections, lastAutoCorrectionDegrees: this.lastAutoDegrees,
-      lastAutoCorrectionAgeMs: this.lastAutoDegrees === null ? null : Math.max(0, now - this.lastAutoAt)};
+      declinationDegrees: this.declination, manualOffsetDegrees: this.manual};
   }
 
-  private direction(): ReturnType<typeof deviceDirection> {
-    const primary = this.motion ?? this.compass;
-    return primary && {heading: wrapHeading(primary.raw.heading + (this.northOffset ?? 0)), pitch: primary.raw.pitch,
-      absolute: this.northOffset !== null && !this.uncertain};
-  }
+  direction(): ReturnType<typeof deviceDirection> { return this.output; }
 }

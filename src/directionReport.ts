@@ -5,6 +5,8 @@ export type DirectionSample = {
   input: OrientationReading; direction: ReturnType<typeof deviceDirection>; check: DirectionDiagnostics;
   following: boolean; viewEnabled: boolean;
 };
+/** B-001: one entry per second for the last ten minutes, so the start of a problem is still there at download. */
+export type TraceEntry = {atMs: number; heading: number | null; pitch: number | null; source: DirectionDiagnostics['source']; check: DirectionDiagnostics['check']; differenceDegrees: number | null};
 type Incident = {trigger: DirectionTransition; transitions: DirectionTransition[]; before: DirectionSample[]; after: DirectionSample[]};
 
 // Keep recent readings plus bounded frozen windows around warnings/recovery.
@@ -14,8 +16,9 @@ export class DirectionReportLog {
   private transitions: DirectionTransition[] = [];
   private incidents: Incident[] = [];
   private sampledAt: Record<string, number> = {};
+  private trace: TraceEntry[] = [];
 
-  get hasData() { return this.samples.length > 0 || this.transitions.length > 0; }
+  get hasData() { return this.samples.length > 0 || this.transitions.length > 0 || this.trace.length > 0; }
 
   recordTransition(event: DirectionTransition) {
     this.transitions.push(event);
@@ -26,11 +29,8 @@ export class DirectionReportLog {
         if (incident.transitions.length > 32) incident.transitions.shift();
       }
     }
-    if (event.kind !== 'uncertain' && event.kind !== 'auto-reanchor') return;
-    const previous = this.incidents[this.incidents.length - 1];
-    // Warning and automatic recovery can occur in the same sensor update.
-    if (event.kind === 'auto-reanchor' && previous?.trigger.kind === 'uncertain'
-      && event.atMs - previous.trigger.atMs <= 1000 && previous.after.length < 100) return;
+    // Freeze the readings around a hand-over between compass and relative stream.
+    if (event.kind !== 'relative-fallback' && event.kind !== 'compass-restored') return;
     this.incidents.push({trigger: event, transitions: [event], before: this.samples.slice(-200), after: []});
     if (this.incidents.length > 3) this.incidents.shift();
   }
@@ -43,8 +43,15 @@ export class DirectionReportLog {
     for (const incident of this.incidents) if (incident.after.length < 100) incident.after.push(sample);
   }
 
+  recordTrace(atMs: number, direction: {heading: number; pitch: number} | null, check: DirectionDiagnostics) {
+    const last = this.trace[this.trace.length - 1];
+    if (last && atMs - last.atMs < 1000) return;
+    this.trace.push({atMs, heading: direction?.heading ?? null, pitch: direction?.pitch ?? null, source: check.source, check: check.check, differenceDegrees: check.differenceDegrees});
+    if (this.trace.length > 600) this.trace.shift();
+  }
+
   snapshot() {
-    return {samples: [...this.samples], transitions: [...this.transitions],
+    return {samples: [...this.samples], transitions: [...this.transitions], trace: [...this.trace],
       incidents: this.incidents.map(incident => ({...incident, transitions: [...incident.transitions], before: [...incident.before], after: [...incident.after]}))};
   }
 }

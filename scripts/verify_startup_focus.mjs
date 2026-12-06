@@ -35,7 +35,7 @@ try {
  assert.equal(await cold.evaluate(()=>window.__starts),2,'one-second cold-start resubscription');assert.equal(await cold.evaluate(()=>window.__permissions),1);
  assert.equal(await cold.locator('.direction-chip').innerText(),'Waiting');assert.match(await cold.locator('.phone-notice').innerText(),/Restarting|Retrying/);
  await stable(cold);assert.equal(await cold.locator('.direction-chip').innerText(),'Following');
- const r=await report(cold);assert.equal(r.startup.listenerRestarts,1);assert.equal(r.startup.phase,'receiving');assert.ok(r.startup.usableDirections>0);assert.equal(r.reportVersion,2);
+ const r=await report(cold);assert.equal(r.startup.listenerRestarts,1);assert.equal(r.startup.phase,'receiving');assert.ok(r.startup.usableDirections>0);assert.equal(r.reportVersion,3);
  await cold.close();console.log('PASS simulated silent first subscription recovers in same opt-in session; one permission request; startup report');
  const absent=await setup();await follow(absent);
  for(let second=1;second<=7;second++){await absent.clock.runFor(1000);assert.equal(await absent.evaluate(()=>window.__starts),second+1,'one retry on each second');}
