@@ -75,7 +75,7 @@ try {
   await p.getByRole('spinbutton',{name:'Latitude',exact:true}).fill('51.5');await p.getByRole('textbox',{name:'Timezone',exact:true}).fill('Not/AZone');await p.getByRole('button',{name:'Apply',exact:true}).click();assert.match(await p.locator('.toast').innerText(),/valid IANA/);
   await p.getByRole('textbox',{name:'Timezone',exact:true}).fill('Europe/London');await p.getByRole('button',{name:'Apply',exact:true}).click();assert.match(await p.locator('.top-search-context').innerText(),/Custom coordinates/);
   await p.locator('input[type=datetime-local]').fill('2026-03-29T01:30');assert.match(await p.locator('.toast').innerText(),/does not exist/);assert.equal(await p.locator('input[type=datetime-local]').inputValue(),'2026-01-20T19:00');
-  await p.getByRole('button',{name:'Tonight (darkest)',exact:true}).click();assert.match(await p.locator('.top-search-context').innerText(),/Night preview/);await p.reload();assert.match(await p.locator('.top-search-context').innerText(),/Custom coordinates/);
+  await p.getByRole('button',{name:'Tonight (darkest)',exact:true}).click();assert.match(await p.locator('.top-search-context').innerText(),/Tonight/);await p.reload();assert.match(await p.locator('.top-search-context').innerText(),/Custom coordinates/);
  });
  await check('GPS opt in, denial/timeout/success and stale-result cancellation',{width:390,height:844},async p=>{
   assert.equal(await p.evaluate(()=>window.__gps.length),0);await p.getByRole('button',{name:'Time and location',exact:true}).click();

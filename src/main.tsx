@@ -1,4 +1,4 @@
-import {initialObservation} from './observationStart';
+import {initialObservation, parseStartPreference, START_PREFERENCE_KEY, type StartPreference} from './observationStart';
 import {useSkyFrames, useSkyFrameState} from './useSkyFrames';
 import {useMilkyWay} from './useMilkyWay';
 import {clampViewPitch} from './groundView';
@@ -165,7 +165,10 @@ function App() {
   // F-067: one choice for the level of detail; Tonight's equipment filter follows it.
   const gear: 'all' | Gear = skyLevel === 'all' ? 'all' : skyLevel;
   const [skyGroups, setSkyGroups] = useState<SkyGroups>(defaultSkyGroups);
-  const [startupObservation] = useState(() => initialObservation(new Date(), initialLocation));
+  // F-078: Automatic = Now after sunset, otherwise tonight's darkest sky; the choice is kept on this device.
+  const [startPreference, setStartPreference] = useState<StartPreference>(() => { try { return parseStartPreference(localStorage.getItem(START_PREFERENCE_KEY)); } catch { return 'auto'; } });
+  const chooseStartPreference = (value: StartPreference) => { setStartPreference(value); try { localStorage.setItem(START_PREFERENCE_KEY, value); } catch { /* private mode */ } };
+  const [startupObservation] = useState(() => initialObservation(new Date(), initialLocation, startPreference));
   const [time, setTime] = useState(startupObservation.time);
   const [timeMode, setTimeMode] = useState<'live' | 'fixed' | 'preview'>(startupObservation.mode);
   const [location, setLocation] = useState<ObservingLocation>(initialLocation);
@@ -173,14 +176,14 @@ function App() {
   const [latitudeInput, setLatitudeInput] = useState(String(initialLocation.latitude));
   const [longitudeInput, setLongitudeInput] = useState(String(initialLocation.longitude));
   const [timeZoneInput, setTimeZoneInput] = useState(initialLocation.timeZone);
-  const [toast, setToast] = useState(() => startupObservation.warning === 'polarDay'
-    ? t(lang, 'Polar day: no dark sky is calculated tonight. Showing the darkest time.', 'Midnattssol: ingen mörk stjärnhimmel beräknas i natt. Visar tiden då solen står som lägst.')
-    : startupObservation.warning === 'bright' ? t(lang, 'No fully dark sky tonight. Showing the time when the Sun is lowest.', 'Ingen helt mörk stjärnhimmel i natt. Visar tiden då solen står som lägst.') : '');
+  const [toast, setToast] = useState('');
+  /** F-078: say why the app opened on tonight's sky instead of now, with a one-tap way to Now. */
+  const [startNotice, setStartNotice] = useState(startupObservation.mode === 'preview');
   useEffect(() => {
-    if (!startupObservation.warning) return;
-    const timer = window.setTimeout(() => setToast(current => current === toast ? '' : current), 5000);
+    if (!startNotice) return;
+    const timer = window.setTimeout(() => setStartNotice(false), 15000);
     return () => clearTimeout(timer);
-  }, [startupObservation]);
+  }, [startNotice]);
   const [finderTarget, setFinderTarget] = useState<SpaceObject | null>(null);
   // F-044/F-045: guided tour and self-running demo.
   const [tour, setTour] = useState<{mode: TourMode; stops: SpaceObject[]; index: number} | null>(null);
@@ -317,6 +320,8 @@ function App() {
       return k < 1;
     });
   };
+  const showNow = () => { setScrub(null); setTimeMode('live'); setStartNotice(false); glideTime(new Date()); };
+  useEffect(() => { if (timeMode !== 'preview') setStartNotice(false); }, [timeMode]);
   const openScrubber = () => { setScrub({anchor: time.getTime(), offset: 0}); setTimeMode('fixed'); setPanel(null); };
   const scrubTo = (anchor: number, offset: number, glide = false) => { setScrub({anchor, offset}); setTimeMode('fixed'); const next = new Date(anchor + offset * 60_000); if (glide) glideTime(next); else { cancelGlide(); setTime(next); } };
   const toggleSaved = (id: string) => setSaved(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
@@ -603,7 +608,10 @@ function App() {
   const selectedRise = selected && selectedPosition && selectedPosition.altitude < 0 ? nextObjectRise(selected, time, location) : null;
   const selectedMoon = useMemo(() => selected?.id === 'moon' ? moonInfo(time, location) : null, [selected?.id, time, location]);
   const catalogTag = (object: SpaceObject) => /^(m|ngc|ic)\d/.test(object.id) ? object.id.toUpperCase() : null;
-  const stamp = timeMode === 'live' ? `${t(lang, 'Now', 'Nu')} · ${clockTime(time, location.timeZone)}` : `${timeMode === 'preview' ? t(lang, 'Night preview', 'Kvällshimmel') : t(lang, 'Selected time', 'Vald tid')} · ${DateTime.fromJSDate(time, {zone: location.timeZone}).setLocale(lang).toFormat('dd LLL HH:mm')}`;
+  // F-078: the clock time first so it is never cut off; the date only when it is not today.
+  const shownLocal = DateTime.fromJSDate(time, {zone: location.timeZone}).setLocale(lang);
+  const shownDate = shownLocal.hasSame(DateTime.now().setZone(location.timeZone), 'day') ? '' : ` · ${shownLocal.toFormat('d LLL')}`;
+  const stamp = `${timeMode === 'live' ? t(lang, 'Now', 'Nu') : timeMode === 'preview' ? t(lang, 'Tonight', 'Ikväll') : t(lang, 'Selected time', 'Vald tid')} ${shownLocal.toFormat('HH:mm')}${timeMode === 'live' ? '' : shownDate}`;
   const correctedRecently = ['tracking', 'paused'].includes(phone.status) && phone.diagnostics.lastAutoCorrectionAgeMs !== null && phone.diagnostics.lastAutoCorrectionAgeMs < 6000;
   const needsPhoneHelp = correctedRecently || ['requesting', 'waiting', 'align', 'denied', 'unavailable', 'missing', 'error', 'retrying', 'recalibrate'].includes(phone.status);
   return <div className={`app sky-app${redMode ? ' red-mode' : ''}${tour?.mode === 'demo' ? ` demo-active${caption && !caption.leaving ? ' demo-landed' : ''}` : tour ? ' touring' : ''}`} ref={appRoot}>
@@ -615,7 +623,7 @@ function App() {
         <TopSearch language={lang} objects={allObjects} describe={object => { const position = object.position ? objectPosition(object, time, location) : null; return [typeLabel(object), position ? (position.altitude >= 0 ? `${formatNumber(position.altitude, lang, 0)}° ${t(lang, 'up', 'högt')}` : t(lang, 'below the horizon', 'under horisonten')) : null].filter(Boolean).join(' · '); }}
           onPick={object => { const position = object.position ? objectPosition(object, time, location) : null; setSelected(object); setFinderTarget(null); if (position && position.altitude >= 0) showInSky(object); else pickObject(object); }}
           onOpenFull={query => { setSearch(query); setCatalogGroup('main'); setCategory('All'); openPanel('search'); }}
-          context={{label: location.name, detail: stamp, tone: timeMode, ariaLabel: t(lang, 'Time and location', 'Tid och plats'), onOpen: () => openPanel('observation')}}/>
+          context={{label: location.name, detail: stamp, tone: timeMode, ariaLabel: t(lang, 'Time and location', 'Tid och plats'), onOpen: () => openPanel('observation'), onNow: timeMode === 'live' ? undefined : showNow, nowLabel: t(lang, 'Now', 'Nu'), nowAria: t(lang, 'Show the sky now', 'Visa himlen nu')}}/>
         {(canFollow || phone.active) && <button className={`direction-chip follow-toggle ${phone.status}`} aria-pressed={phone.active} aria-label={followName} title={followName} onClick={toggleFollow}><Compass size={17}/>{phoneLabel}</button>}
       </header>
       {tour && tour.mode !== 'demo' && <TourBar language={lang} mode={tour.mode} index={tour.index} count={tour.stops.length} object={tour.stops[tour.index]} type={typeLabel(tour.stops[tour.index])}
@@ -639,6 +647,14 @@ function App() {
           {id: 'binoculars', label: t(lang, 'Binocular level', 'Kikarnivå'), icon: <Binoculars size={21}/>, on: skyLevel !== 'eye', toggle: () => setSkyLevel(level => level === 'eye' ? 'binoculars' : 'eye')},
         ]}/>
       </nav>
+      {startNotice && !needsPhoneHelp && !tour && (() => {
+        const at = DateTime.fromJSDate(startupObservation.time, {zone: location.timeZone}).toFormat('HH:mm');
+        const why = startupObservation.warning === 'polarDay' ? t(lang, `Polar day: the Sun does not set. Showing tonight’s darkest sky at ${at}.`, `Midnattssol: solen går inte ner. Visar nattens mörkaste himmel kl. ${at}.`)
+          : startupObservation.warning === 'bright' ? t(lang, `No fully dark sky tonight. Showing the time when the Sun is lowest, ${at}.`, `Ingen helt mörk himmel i natt. Visar tiden då solen står som lägst, kl. ${at}.`)
+          : startupObservation.reason === 'chosen' ? t(lang, `Showing tonight’s darkest sky at ${at}, as chosen in Time and place.`, `Visar kvällens mörkaste himmel kl. ${at}, enligt ditt val i Tid och plats.`)
+          : t(lang, `The Sun is up. Showing tonight’s darkest sky at ${at}.`, `Solen är uppe. Visar kvällens mörkaste himmel kl. ${at}.`);
+        return <div className="start-notice" role="status"><span>{why}</span><div className="start-notice-actions"><button onClick={showNow}>{t(lang, 'Show now', 'Visa nu')}</button><button className="start-notice-close" aria-label={t(lang, 'Close', 'Stäng')} onClick={() => setStartNotice(false)}><X size={16}/></button></div></div>;
+      })()}
       {needsPhoneHelp && <div className="phone-notice" role="status" style={{top: skyMode === 'horizon' && viewDirection.pitch < 0 ? 'calc(140px + env(safe-area-inset-top))' : undefined}}><span>{phone.status === 'recalibrate' ? t(lang, 'Direction is uncertain. Open controls to recalibrate.', 'Riktningen är osäker. Öppna kontroller för att kalibrera om.') : correctedRecently ? t(lang, 'North reference restored automatically.', 'Nordreferensen återställdes automatiskt.') : phone.needsAlignment ? t(lang, 'Hold still for a compass reference, or open controls.', 'Håll stilla för kompassreferens eller öppna kontroller.') : phone.status === 'waiting' || phone.status === 'requesting' ? t(lang, 'Waiting for phone direction…', 'Väntar på telefonriktning…') : phone.status === 'retrying' ? t(lang, 'Restarting phone direction…', 'Startar om telefonriktningen…') : phone.status === 'denied' ? t(lang, 'Sensor access was denied. Open controls for help.', 'Sensoråtkomst nekades. Öppna kontroller för hjälp.') : phone.status === 'error' ? t(lang, 'Sensor access could not be requested. Open controls to retry.', 'Sensoråtkomst kunde inte begäras. Öppna kontroller för att försöka igen.') : phone.status === 'missing' ? t(lang, 'No usable phone direction arrived. Open controls to retry.', 'Ingen användbar telefonriktning mottogs. Öppna kontroller för att försöka igen.') : t(lang, 'Phone sensors are unavailable in this browser. Manual control works.', 'Telefonsensorer är inte tillgängliga i webbläsaren. Manuell styrning fungerar.')}</span><button onClick={() => openPanel('phone')}>{t(lang, 'Controls', 'Kontroller')}</button></div>}
       {scrub && <section className="time-scrubber" aria-label={t(lang, 'Time scrubber', 'Tidsreglage')}>
         <div className="scrub-head"><strong>{DateTime.fromJSDate(time, {zone: location.timeZone}).setLocale(lang).toFormat('ccc d LLL · HH:mm')}</strong><span>{scrub.offset === 0 ? t(lang, 'Drag to move through time', 'Dra för att flytta i tiden') : `${scrub.offset > 0 ? '+' : '−'}${Math.floor(Math.abs(scrub.offset) / 60)} h ${Math.abs(scrub.offset) % 60 ? `${Math.abs(scrub.offset) % 60} min` : ''}`}</span><button className="scrub-done" onClick={() => setScrub(null)}>{t(lang, 'Done', 'Klar')}</button></div>
@@ -674,13 +690,21 @@ function App() {
       {panel === 'observation' && <section className="time-place" aria-label={t(lang, 'Observation settings', 'Observationsinställningar')}>
         <h2 className="sheet-label">{t(lang, 'Time', 'Tid')}</h2>
         <div className="segmented wide" role="group" aria-label={t(lang, 'Time', 'Tid')}>
-          <button className={timeMode === 'live' ? 'chosen' : ''} aria-pressed={timeMode === 'live'} onClick={() => { setScrub(null); setTimeMode('live'); glideTime(new Date()); }}>{t(lang, 'Now', 'Nu')}</button>
+          <button className={timeMode === 'live' ? 'chosen' : ''} aria-pressed={timeMode === 'live'} onClick={showNow}>{t(lang, 'Now', 'Nu')}</button>
           <button className={timeMode === 'preview' ? 'chosen' : ''} aria-pressed={timeMode === 'preview'} disabled={phone.active} onClick={showNightPreview}>{t(lang, 'Tonight (darkest)', 'Ikväll (mörkast)')}</button>
           <button className={timeMode === 'fixed' ? 'chosen' : ''} aria-pressed={timeMode === 'fixed'} onClick={() => document.querySelector<HTMLInputElement>('.time-place input[type=datetime-local]')?.focus()}>{t(lang, 'Choose…', 'Välj…')}</button>
         </div>
         <label className="field-row"><Clock3 size={18}/><input aria-label={t(lang, 'Date and time', 'Datum och tid')} type="datetime-local" value={localDateTimeValue(time, location.timeZone)} onChange={event => { const next = selectedLocalTime(event.target.value, location.timeZone); if (next) { setTimeMode('fixed'); setTime(next); } else if (event.target.value) notify(t(lang, 'This local time does not exist in the selected timezone.', 'Denna lokala tid finns inte i den valda tidszonen.')); }}/>{timeMode === 'preview' && <span className="badge">{t(lang, 'Night preview', 'Kvällshimmel')}</span>}</label>
         <p className="field-note">{phone.active ? t(lang, 'Stop phone following before previewing another time.', 'Stoppa telefonföljningen innan du visar en annan tid.') : t(lang, 'Tonight uses the darkest calculated time of the local night. Summer skies may stay bright.', 'Ikväll använder nattens mörkaste beräknade tid. Sommarhimlen kan förbli ljus.')}</p>
         <button className="wide-action" onClick={openScrubber}><FastForward size={18}/>{t(lang, 'Scrub through time', 'Spola tiden')}</button>
+        <h2 className="sheet-label">{t(lang, 'When the app opens', 'När appen öppnas')}</h2>
+        <div className="segmented wide" role="group" aria-label={t(lang, 'When the app opens', 'När appen öppnas')}>
+          {([['auto', t(lang, 'Automatic', 'Automatiskt')], ['now', t(lang, 'Always now', 'Alltid nu')], ['tonight', t(lang, 'Always tonight', 'Alltid ikväll')]] as const).map(([value, label]) =>
+            <button key={value} className={startPreference === value ? 'chosen' : ''} aria-pressed={startPreference === value} onClick={() => chooseStartPreference(value)}>{label}</button>)}
+        </div>
+        <p className="field-note">{startPreference === 'auto' ? t(lang, 'Shows the sky now once the Sun has set; in daylight it shows tonight’s darkest sky instead.', 'Visar himlen nu när solen har gått ner. När solen är uppe visas kvällens mörkaste himmel i stället.')
+          : startPreference === 'now' ? t(lang, 'Always opens on the sky right now, also in daylight.', 'Öppnar alltid på himlen just nu, även när det är ljust.')
+          : t(lang, 'Always opens on tonight’s darkest sky, also after sunset.', 'Öppnar alltid på kvällens mörkaste himmel, även efter solnedgången.')}</p>
         <h2 className="sheet-label">{t(lang, 'Place', 'Plats')}</h2>
         <button className="wide-action primary" onClick={useGps} disabled={gpsPending}><LocateFixed size={18}/>{gpsPending ? t(lang, 'Locating…', 'Hämtar plats…') : t(lang, 'Use my location', 'Använd min position')}</button>
         <label className="field-row"><MapPin size={18}/><select aria-label={t(lang, 'Location', 'Plats')} value={locationSelection} onChange={event => selectPreset(event.target.value)}>{presets.map(item => <option key={item.name} value={item.name}>{item.name}</option>)}<option value="Custom">{location.name !== stockholm.name && !presets.some(item => item.name === location.name) ? location.name : t(lang, 'Custom coordinates', 'Egna koordinater')}</option></select></label>

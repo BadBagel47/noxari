@@ -37,7 +37,7 @@ export function TopSearch({language, objects, describe, onPick, onOpenFull, cont
   describe: (object: SpaceObject) => string;
   onPick: (object: SpaceObject) => void; onOpenFull: (query: string) => void;
   /** F-070: place and time as a second line in the search capsule; tapping it opens Time and place. */
-  context?: {label: string; detail: string; tone: string; ariaLabel: string; onOpen: () => void};
+  context?: {label: string; detail: string; tone: string; ariaLabel: string; onOpen: () => void; onNow?: () => void; nowLabel?: string; nowAria?: string};
 }) {
   const lang = language, listId = useId();
   const [query, setQuery] = useState('');
@@ -61,8 +61,9 @@ export function TopSearch({language, objects, describe, onPick, onOpenFull, cont
           else if (event.key === 'Enter' && results[active]) { event.preventDefault(); pick(results[active]); }
           else if (event.key === 'Escape') { event.preventDefault(); if (query) setQuery(''); else input.current?.blur(); setOpen(false); }
         }}/>
-      {context && !open && !query && <button className={`top-search-context ${context.tone}`} aria-label={context.ariaLabel} onClick={context.onOpen}><span>{context.label}</span> · <small>{context.detail}</small></button>}
+      {context && !open && !query && <button className={`top-search-context ${context.tone}`} aria-label={context.ariaLabel} onClick={context.onOpen}><small>{context.detail}</small> · <span>{context.label}</span></button>}
       </div>
+      {context?.onNow && !open && !query && <button className="top-search-now" aria-label={context.nowAria} title={context.nowAria} onClick={context.onNow}>{context.nowLabel}</button>}
       {query && <button className="top-search-clear" aria-label={t(lang, 'Clear search', 'Rensa sökning')} onClick={() => { setQuery(''); input.current?.focus(); }}><X size={16}/></button>}
       <button className="top-search-filter" aria-label={t(lang, 'All results and filters', 'Alla resultat och filter')} title={t(lang, 'All results and filters', 'Alla resultat och filter')} onClick={() => { onOpenFull(query); setQuery(''); setOpen(false); }}><SlidersHorizontal size={17}/></button>
     </div>

@@ -257,3 +257,15 @@
   -webkit-backdrop-filter:var(--ob-blur);backdrop-filter:var(--ob-blur);
   color:var(--ob-signal);font-weight:600;
 }
+
+/* F-078: why the app opened on tonight's sky, with one tap to Now */
+.sky-app .start-notice{position:absolute;z-index:7;top:calc(84px + env(safe-area-inset-top));left:16px;right:16px;display:flex;align-items:center;gap:10px;padding:10px 10px 10px 14px;border-radius:18px;
+  background:var(--ob-glass);border:1px solid var(--ob-hair);-webkit-backdrop-filter:var(--ob-blur);backdrop-filter:var(--ob-blur);box-shadow:var(--ob-shadow);color:var(--ob-text);font-size:14px;line-height:1.4}
+.sky-app .start-notice>span{flex:1;min-width:0}
+.sky-app .start-notice-actions{display:flex;gap:6px;flex-shrink:0}
+.sky-app .start-notice-actions button{min-height:40px;padding:0 12px;border-radius:12px;background:var(--ob-accent-soft);border:1px solid var(--ob-accent-line);color:var(--ob-accent-text);font-weight:650}
+.sky-app .start-notice-actions .start-notice-close{padding:0;width:40px;display:grid;place-items:center;background:var(--ob-raised);border-color:var(--ob-hair);color:var(--ob-text-2)}
+@media(min-width:700px){.sky-app .start-notice{left:calc(50% - 230px);right:auto;width:460px}}
+.sky-app .sky-statusbar .top-search-field button.top-search-now{flex-shrink:0;height:30px;min-height:0;padding:0 10px;margin-right:2px;border-radius:15px;background:var(--ob-accent-soft);border:1px solid var(--ob-accent-line);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;color:var(--ob-accent-text);font-size:13px;font-weight:650}
+
+.sky-app .sky-statusbar .top-search-field button.top-search-now:hover{background:rgba(169,194,255,.22)}

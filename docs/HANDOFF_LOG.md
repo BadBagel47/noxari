@@ -28,6 +28,9 @@ Tidigare `HANDOVER.md`, flyttad oförändrad vid anpassningen till agentregler v
 - 2026-11-20 — Flyttat från HANDOFF.md: 2026-11-13 — F-073 + F-069 + F-072: ny mörk design ”Obsidian” (glas, tonad primärknapp), objektkort med nyckeltal och ”Detaljer”, detaljvy och Ikväll omordnade; fysisk kontroll kvar.
 - 2026-11-20 — B-021 + F-077 (Opus, ”Kör B”): `drawObjectPath(context, path, {mark, line}, width, height, alpha)` i `src/objectPath.ts`; `nightPath(..., language)` med `hourLabel` och `ahead`; anrop i `HorizonView.tsx` (ej klippande `createPreparedPerspectiveProjector`) och `SkyMap.tsx`. 270 tester, funktionsflöden 15/15.
 
+- 2026-12-06 — Flyttat från HANDOFF.md: 2026-11-13 — F-067 + F-068 + F-070 + F-071: ett val för detaljnivå, Lager som lista, zoom visar alltid mer detalj (synlig zoomkontroll), plats/tid i sökfältet, felsökning hopfälld i Mer; fysisk kontroll kvar.
+- 2026-12-06 — F-078 + B-022 (Opus, ”Kör B och C”): se BACKLOG. `scripts/verify_test_defaults.mjs` provar nu dagsstart (Ikväll), start efter solnedgång (Nu) och midnattssol i startmeddelandet.
+
 ## Agentregler och inventering
 
 - **Agentregler:** v1.4 inlästa 2026-11-12. Repot hade inte följt agentreglerna tidigare; anpassning pågår (se ”Pending adaptation”).
