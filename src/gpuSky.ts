@@ -5,6 +5,7 @@ import {faintCount, type FaintSky} from './binocularStars';
 import {MILKY_WAY_COLOR_STRENGTH, MILKY_WAY_RASTER} from './milkyWay';
 import {faintStarBrightness} from './skyLevel';
 import type {PerformanceFrame} from './skyPerformance';
+import {STAR_HALO_MIN_RADIUS, STAR_PROFILE_GLSL} from './starProfile';
 
 export const HIPS_SLOTS = 32;
 const quadVertex = `#version 300 es
@@ -91,15 +92,16 @@ void main(){
   vec3 eq=normalize(horizontalToEquatorial*hor);
   float phi=atan(eq.y,eq.x);if(phi<0.0)phi+=2.0*PI;
   vec3 rgb=vec3(0.0);bool found=false;
-  // Sharp level, then the preview level two steps coarser (the tiles the loader asks for), then all-sky.
-  for(int step=0;step<2&&!found;step++){
-    int k=step==0?order:max(3,order-2);if(step==1&&k==order)break;
-    float nside=exp2(float(k+9));int face;vec2 p;xyf(eq.z,phi,nside,face,p);
-    ivec2 t=clamp(ivec2(floor(p/512.0)),ivec2(0),ivec2((1<<k)-1));
+  // F-079: the sharp tile, else its nearest loaded ancestor (nested numbering: the ancestor's face
+  // position is this one halved per level), cropped and enlarged; then the all-sky preview.
+  float nside=exp2(float(order+9));int face;vec2 p;xyf(eq.z,phi,nside,face,p);
+  ivec2 t0=clamp(ivec2(floor(p/512.0)),ivec2(0),ivec2((1<<order)-1));
+  for(int k=order;k>=3&&!found;k--){
+    int d=order-k;ivec2 t=t0>>d;
     int id=face*(1<<(2*k))+interleave(t.x,t.y);
     for(int i=0;i<${HIPS_SLOTS};i++){
       if(slots[i].x==k&&slots[i].y==id){
-        vec2 local=clamp(p-vec2(t)*512.0,vec2(0.5),vec2(511.5));
+        vec2 local=clamp(p/exp2(float(d))-vec2(t)*512.0,vec2(0.5),vec2(511.5));
         rgb=texture(tiles,vec3(local.y/512.0,local.x/512.0,float(i))).rgb;found=true;break;
       }
     }
@@ -116,9 +118,8 @@ void main(){
   color=vec4(max(rgb-black,0.0),1.0);
 }`;
 
-// Reuse Canvas circle coverage in a small phase atlas: four radii, 16×16 subpixel phases.
-// This preserves the existing tiny-star brightness without per-frame arc/fill calls.
-const PHASES = 16, TILE = 16;
+// F-079 step 2A: each star is a point sprite shaded with the shared disc-and-halo profile
+// (src/starProfile.ts), evaluated at the exact sub-pixel centre, so no coverage atlas is needed.
 const starVertex = `#version 300 es
 precision highp float;
 layout(location=0) in vec3 direction;
@@ -135,7 +136,8 @@ uniform vec2 visibility;
 uniform bool below;
 uniform float magnitudeLimit;
 uniform float faintDim;
-flat out float spriteSize;flat out vec2 tile;flat out float alpha;flat out vec3 tint;
+flat out float spriteSize;flat out float radiusPx;flat out float halo;flat out float alpha;flat out vec3 tint;
+${STAR_PROFILE_GLSL}
 // F-049: same B–V colour ramp as src/starColor.ts.
 vec3 ramp(float ci){
   vec3 c=vec3(155.,178.,255.);
@@ -158,44 +160,23 @@ void main(){
   if(direction.z>=0.0)alpha*=0.55+0.45*clamp(direction.z/0.259,0.0,1.0);
   // F-043: stars fainter than V 6.5 fade in as the zoom-dependent limit passes them.
   if(magnitude>6.5)alpha*=(magnitude>magnitudeLimit?0.0:clamp((magnitudeLimit-magnitude)/0.4+0.25,0.0,1.0))*faintDim;
-  spriteSize=ceil(radius*dpr+1.0)*2.0;gl_PointSize=spriteSize;tile=vec2(0.0);
+  radiusPx=radius*dpr;halo=radius>=${STAR_HALO_MIN_RADIUS.toFixed(1)}?1.0:0.0;
+  spriteSize=ceil(2.0*starReach(radiusPx,halo>0.5))+2.0;gl_PointSize=spriteSize;
   if(depth<=0.0||(direction.z<0.0&&!below)||alpha<=0.0){gl_Position=vec4(2.0,2.0,2.0,1.0);return;}
   float right=direction.y*ch-direction.x*sh;
   float up=direction.z*cp-forward*sp;
   vec2 point=viewport*0.5+focal*vec2(right,-up)/depth;
   if(any(lessThan(point,vec2(0.0)))||any(greaterThan(point,viewport))){gl_Position=vec4(2.0,2.0,2.0,1.0);return;}
-  vec2 center=point*dpr;
-  vec2 snapped=floor(center*16.0+0.5);
-  vec2 phase=mod(snapped,16.0);
-  float tier=radius<1.0?0.0:radius<2.0?1.0:radius<2.5?2.0:3.0;
-  tile=vec2(phase.x,phase.y+tier*16.0)*16.0;
-  vec2 pixel=floor(snapped/16.0);
-  gl_Position=vec4(vec2(2.0,-2.0)*pixel/pixelViewport+vec2(-1.0,1.0),0.0,1.0);
+  gl_Position=vec4(vec2(2.0,-2.0)*point*dpr/pixelViewport+vec2(-1.0,1.0),0.0,1.0);
 }`;
 const starFragment = `#version 300 es
 precision highp float;
-flat in float spriteSize;flat in vec2 tile;flat in float alpha;flat in vec3 tint;out vec4 color;
-uniform sampler2D starAtlas;
+flat in float spriteSize;flat in float radiusPx;flat in float halo;flat in float alpha;flat in vec3 tint;out vec4 color;
+${STAR_PROFILE_GLSL}
 void main(){
-  ivec2 pixel=ivec2(tile+8.0-spriteSize*0.5+floor(gl_PointCoord*spriteSize));
-  float a=alpha*texelFetch(starAtlas,pixel,0).a;
+  float a=alpha*starProfile(length((gl_PointCoord-0.5)*spriteSize),radiusPx,halo>0.5);
   color=vec4(tint*a,a);
 }`;
-
-export function starCoverageAtlas(dpr: number) {
-  const canvas = document.createElement('canvas');
-  canvas.width = PHASES * TILE; canvas.height = 4 * PHASES * TILE;
-  const context = canvas.getContext('2d')!;
-  context.fillStyle = '#fff';
-  for (const [tier, radius] of [.9, 1.5, 2.2, 3].entries()) {
-    for (let y = 0; y < PHASES; y++) for (let x = 0; x < PHASES; x++) {
-      context.beginPath();
-      context.arc(x * TILE + TILE / 2 + x / PHASES, (tier * PHASES + y) * TILE + TILE / 2 + y / PHASES, radius * dpr, 0, Math.PI * 2);
-      context.fill();
-    }
-  }
-  return context.getImageData(0, 0, canvas.width, canvas.height);
-}
 
 const STRIDE = 7;
 export function packStars(stars: PreparedHorizontalStar[], faint: FaintSky | null = null) {
@@ -235,7 +216,6 @@ export class GpuSky {
   private starsBuffer!: WebGLBuffer;
   private sourceTexture!: WebGLTexture;
   private rasterTexture!: WebGLTexture;
-  private atlases = new Map<number, WebGLTexture>();
   private retainSurface = true;
   private surfaceWidth = 0;
   private surfaceHeight = 0;
@@ -396,8 +376,8 @@ export class GpuSky {
   }
 
   /**
-   * F-063: draw DSS2 tiles for the view. `tiles` are the wanted tiles (most important first) with the
-   * images already loaded; returns false if HiPS drawing is unavailable on this GPU (the Canvas painter
+   * F-063: draw DSS2 tiles for the view. `tiles` are the loaded tiles to draw (most important first:
+   * each wanted tile or its nearest loaded ancestor, F-079); returns false if HiPS drawing is unavailable on this GPU (the Canvas painter
    * is used instead, without giving up the rest of the GPU path).
    */
   drawHips(context: CanvasRenderingContext2D, width: number, height: number, dpr: number, view: ViewDirection, zoom: number, basis: Float32Array,
@@ -473,13 +453,10 @@ export class GpuSky {
 
   drawStars(context: CanvasRenderingContext2D, width: number, height: number, dpr: number, view: ViewDirection, starVisibility: number, belowReveal: number, zoom: number, magnitudeLimit = 6.5, faintDim = 1) {
     this.surface(width, height, dpr);
-    const atlas = this.starAtlas(dpr);
     const gl = this.gl;
     gl.enable(gl.BLEND);gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.useProgram(this.starsProgram);gl.bindVertexArray(this.starsVao);
     this.pose(this.starsProgram, view);
-    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D, atlas);
-    gl.uniform1i(this.uniform(this.starsProgram, 'starAtlas'), 0);
     gl.uniform2f(this.uniform(this.starsProgram, 'pixelViewport'), this.pixelWidth, this.pixelHeight);
     gl.uniform2f(this.uniform(this.starsProgram, 'viewport'), width, height);
     gl.uniform1f(this.uniform(this.starsProgram, 'focal'), Math.max(width, height) / 2 * zoom);
@@ -492,27 +469,6 @@ export class GpuSky {
     // Faint stars are sorted by magnitude, so only the prefix up to the limit is submitted.
     gl.drawArrays(gl.POINTS, 0, this.starCount + (magnitudeLimit > 6.5 && this.sceneFaint ? faintCount(this.sceneFaint.magnitude, magnitudeLimit) : 0));
     this.copy(context, this.pixelWidth / dpr, this.pixelHeight / dpr);
-  }
-
-  private starAtlas(dpr: number) {
-    let atlas = this.atlases.get(dpr);
-    if (atlas) {
-      // Keep the two most recently used densities (normally full and moving).
-      this.atlases.delete(dpr);this.atlases.set(dpr, atlas);
-      return atlas;
-    }
-    const gl = this.gl;
-    if (this.atlases.size === 2) {
-      const [oldDpr, oldAtlas] = this.atlases.entries().next().value!;
-      this.atlases.delete(oldDpr);this.textures.delete(oldAtlas);gl.deleteTexture(oldAtlas);
-    }
-    atlas = this.texture(false);
-    const image = starCoverageAtlas(dpr);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, image.width, image.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, image.data);
-    if (gl.getError() !== gl.NO_ERROR) throw new Error('GPU-stjärnbilderna kunde inte laddas.');
-    // The CPU image is transient; both density textures remain resident on GPU.
-    this.atlases.set(dpr, atlas);
-    return atlas;
   }
 
   private copy(context: CanvasRenderingContext2D, width: number, height: number) {
@@ -553,7 +509,6 @@ export class GpuSky {
 
   dispose() {
     this.disposed = true;
-    this.atlases.clear();
     for (const shader of this.shaders) this.gl.deleteShader(shader);
     for (const program of this.programs) this.gl.deleteProgram(program);
     for (const buffer of this.buffers) this.gl.deleteBuffer(buffer);

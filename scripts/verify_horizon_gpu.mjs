@@ -53,7 +53,7 @@ try {for(const viewport of [{width:390,height:844},{width:1280,height:800},{widt
  await page.getByRole('button',{name:'Layers',exact:true}).click();await page.getByRole('button',{name:'Sky map',exact:true}).click();await emit(310);await page.getByRole('button',{name:'Look around',exact:true}).click();await page.getByRole('button',{name:'Close panel'}).click();await page.waitForTimeout(70);assert.match(await page.locator('.horizon-heading').innerText(),/50°/);
  await page.evaluate(()=>{window.dispatchEvent(new DeviceOrientationEvent('deviceorientation',{alpha:300,beta:90,gamma:0,absolute:false}));document.querySelector('.follow-toggle').click()});await page.waitForTimeout(70);assert.match(await page.locator('.horizon-heading').innerText(),/50°/);assert(await page.getByRole('button',{name:'Follow the phone',exact:true}).isVisible());assert.deepEqual(errors,[]);console.log('PASS synthetic sensors: latest sample, manual north, search persistence, map resume, Stop cancels pending publication');await page.close();
  // Resource recovery and bounded fallback on the real production component.
- for(const scenario of ['auto','canvas','gpu','unavailable','shader-error','draw-error','atlas-error','raster-error']){
+ for(const scenario of ['auto','canvas','gpu','unavailable','shader-error','draw-error','raster-error']){
   const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[];
   page.on('pageerror',e=>errors.push(e.message));await page.clock.setFixedTime(date);await page.emulateMedia({reducedMotion:'reduce'});
   await page.addInitScript(scenario=>{
@@ -61,7 +61,7 @@ try {for(const viewport of [{width:390,height:844},{width:1280,height:800},{widt
    HTMLCanvasElement.prototype.getContext=function(type,...args){if(type==='webgl2'&&scenario==='unavailable')return null;const result=get.call(this,type,...args);if(type==='webgl2'&&result&&!window.__contexts.includes(result))window.__contexts.push(result);return result};
    const gl=WebGL2RenderingContext.prototype,buffer=gl.bufferData;gl.bufferData=function(...args){window.__uploads++;return buffer.apply(this,args)};
    if(scenario==='shader-error')gl.getShaderParameter=()=>false;
-   if(scenario==='atlas-error'){const upload=gl.texImage2D;gl.texImage2D=function(...args){if(args[3]===256&&args[4]===1024)throw new Error('injected atlas upload failure');return upload.apply(this,args)}};
+   // F-079: stars are shaded procedurally (no coverage atlas), so the former atlas-upload failure case is gone.
    if(scenario==='raster-error')gl.checkFramebufferStatus=()=>0;
    if(scenario==='draw-error'){const draw=gl.drawArrays;gl.drawArrays=function(...args){if(args[0]===this.POINTS)throw new Error('injected draw failure');return draw.apply(this,args)}};
   },scenario);

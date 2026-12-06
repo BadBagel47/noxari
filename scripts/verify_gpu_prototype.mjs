@@ -8,7 +8,9 @@ const context=await browser.newContext({viewport:{width:390,height:844},deviceSc
 const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
 await page.goto(process.env.LAB_URL || 'http://127.0.0.1:4194/noxari/labs/gpu-sky/');await page.waitForFunction(()=>window.skyLab);
 const verified=await page.evaluate(()=>{
- const {GpuSky,prepareHorizontalStars,projectPerspective,MilkyWayPainter,texture}=skyLab.testing;
+ const {GpuSky,prepareHorizontalStars,projectPerspective,MilkyWayPainter,texture,drawStarSprite}=skyLab.testing;
+ // F-079: the Canvas reference is the app's own fallback (soft disc + faint halo sprite), so this checks GPU/Canvas parity.
+ const drawReference=(ctx,x,y,magnitude,dpr)=>drawStarSprite(ctx,x,y,magnitude<0?3:magnitude<2?2.2:magnitude<4?1.5:.9,dpr,null);
  const gpu=new GpuSky(document.createElement('canvas'));
  const w=390,h=844,dpr=2;
  const canvas=()=>{const c=document.createElement('canvas');c.width=w*dpr;c.height=h*dpr;const ctx=c.getContext('2d',{willReadFrequently:true});ctx.setTransform(dpr,0,0,dpr,0,0);return ctx};
@@ -37,7 +39,7 @@ const verified=await page.evaluate(()=>{
  for(const magnitude of [-1,1,3,6.5]){
   const star=prepareHorizontalStars([{azimuth:180,altitude:31,magnitude,hip:1}])[0];
   gpu.setScene([star],texture);clear(out);gpu.drawStars(out,w,h,dpr,{heading:180,pitch:31},1,0,1);
-  clear(cpu);cpu.fillStyle='#e3f1ff';const brightness=(m=>{const pts=[[2,1],[4,.75],[5,.45],[6,.2],[6.5,.08]];if(m<=2)return 1;for(let i=1;i<pts.length;i++)if(m<=pts[i][0])return pts[i-1][1]+(pts[i][1]-pts[i-1][1])*(m-pts[i-1][0])/(pts[i][0]-pts[i-1][0]);return .08})(magnitude);/* stellarBrightness (F-057) */cpu.globalAlpha=.28+brightness*.72;cpu.beginPath();cpu.arc(w/2,h/2,magnitude<0?3:magnitude<2?2.2:magnitude<4?1.5:.9,0,2*Math.PI);cpu.fill();cpu.globalAlpha=1;
+  clear(cpu);cpu.fillStyle='#e3f1ff';const brightness=(m=>{const pts=[[2,1],[4,.75],[5,.45],[6,.2],[6.5,.08]];if(m<=2)return 1;for(let i=1;i<pts.length;i++)if(m<=pts[i][0])return pts[i-1][1]+(pts[i][1]-pts[i-1][1])*(m-pts[i-1][0])/(pts[i][0]-pts[i-1][0]);return .08})(magnitude);/* stellarBrightness (F-057) */cpu.globalAlpha=.28+brightness*.72;drawReference(cpu,w/2,h/2,magnitude,dpr);cpu.globalAlpha=1;
   energy.push({magnitude,ratio:stats(out).alpha/stats(cpu).alpha});
  }
  const phaseEnergy=[];
@@ -48,7 +50,7 @@ const verified=await page.evaluate(()=>{
   gpu.setScene([star],null);gpu.drawStars(rendered,96,96,ratio,view,1,0,1);
   const point=projectPerspective(star,view,96,96);
   const brightness=(m=>{const pts=[[2,1],[4,.75],[5,.45],[6,.2],[6.5,.08]];if(m<=2)return 1;for(let i=1;i<pts.length;i++)if(m<=pts[i][0])return pts[i-1][1]+(pts[i][1]-pts[i-1][1])*(m-pts[i-1][0])/(pts[i][0]-pts[i-1][0]);return .08})(magnitude);/* stellarBrightness (F-057) */
-  reference.globalAlpha=.28+brightness*.72;reference.beginPath();reference.arc(point.x,point.y,magnitude<0?3:magnitude<2?2.2:magnitude<4?1.5:.9,0,2*Math.PI);reference.fill();
+  reference.globalAlpha=.28+brightness*.72;drawReference(reference,point.x,point.y,magnitude,ratio);
   const sum=ctx=>{const p=ctx.getImageData(0,0,96*ratio,96*ratio).data;let total=0;for(let i=3;i<p.length;i+=4)total+=p[i];return total};
   phaseEnergy.push({dpr:ratio,magnitude,phase,ratio:sum(rendered)/sum(reference)});
  }

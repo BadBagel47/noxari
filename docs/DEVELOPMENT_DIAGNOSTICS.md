@@ -70,7 +70,7 @@ See [B-004 performance analysis](PERFORMANCE_ANALYSIS.md) for the current produc
 
 ## Motion-resolution / GPU-resource checks (B-004)
 
-`scripts/verify_gpu_resources.mjs` verifies real WebGL warmed atlas reuse/image identity, two-texture eviction, framebuffer validation after resize and disposal. `scripts/benchmark_motion_resources.mjs` compares two production previews in paired order using six gestures and 400 ms pauses, ordinary local report summaries, DPR changes and test-only GL counters. Supply `APP_URL`, `BASELINE_URL`, optional `PERF_OUTPUT` and environment-provided Playwright. See [GPU rendering](GPU_RENDERING.md#approved-motionresource-follow-up-2026-11-04) for results and limits. Production diagnostics remain together under More; no new user controls were added.
+`scripts/verify_gpu_resources.mjs` verifies real WebGL repeated-draw identity, that stars create no textures (the star atlas was replaced by a procedural profile in F-079 step 2A), framebuffer validation after resize and disposal. `scripts/benchmark_motion_resources.mjs` compares two production previews in paired order using six gestures and 400 ms pauses, ordinary local report summaries, DPR changes and test-only GL counters. Supply `APP_URL`, `BASELINE_URL`, optional `PERF_OUTPUT` and environment-provided Playwright. See [GPU rendering](GPU_RENDERING.md#approved-motionresource-follow-up-2026-11-04) for results and limits. Production diagnostics remain together under More; no new user controls were added.
 
 ## Figure cache and first activation (B-004 / B-006 / B-007)
 

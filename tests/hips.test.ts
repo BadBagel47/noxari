@@ -62,3 +62,82 @@ describe('HiPS loader helpers (F-063)', () => {
     expect(allskyOffset(28, (8 * 512 + 16) * 4)).toBe((65 * 1728 + 66) * 4);
   });
 });
+
+describe('HiPS loading without visible loading (F-079 step 2A)', () => {
+  const fakeImage = (url: string) => ({src: url}) as unknown as HTMLImageElement;
+  const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+  it('asks for the parent first, then the finer tile only after the rest delay', async () => {
+    const {HipsTiles, ancestorTile} = await import('../src/hipsTiles');
+    const urls: string[] = [];
+    const tiles = new HipsTiles(() => {}, async url => { urls.push(url); return fakeImage(url); }, 600);
+    const wish = [{order: 6, tile: 23611}];
+    tiles.want(wish, 1000);
+    expect(urls).toHaveLength(1);
+    expect(urls[0]).toContain(`Norder3/Dir0/Npix${ancestorTile(6, 23611, 3)}.jpg`);
+    await flush();
+    // Base level loaded; order 4 is not asked for before the wish has lasted 600 ms.
+    tiles.want(wish, 1300);
+    expect(urls).toHaveLength(1);
+    tiles.want(wish, 1650);
+    expect(urls[1]).toContain(`Norder4/`);
+    await flush();
+    tiles.want(wish, 1700);
+    expect(urls[2]).toContain(`Norder5/`);
+    await flush();
+    tiles.want(wish, 1710);
+    expect(urls[3]).toContain(`Norder6/Dir20000/Npix23611.jpg`);
+    tiles.dispose();
+  });
+  it('restarts the delay when the view moves on, so swept-past tiles are never fetched', async () => {
+    const {HipsTiles} = await import('../src/hipsTiles');
+    const urls: string[] = [];
+    const tiles = new HipsTiles(() => {}, async url => { urls.push(url); return fakeImage(url); }, 600);
+    tiles.want([{order: 6, tile: 100}], 0);
+    await flush();
+    tiles.want([{order: 6, tile: 5000}], 400);
+    await flush();
+    tiles.want([{order: 6, tile: 100}], 800);
+    // Only the two base tiles: the order-6 areas were never wanted for 600 ms in a row.
+    expect(urls.every(url => url.includes('Norder3/'))).toBe(true);
+    tiles.dispose();
+  });
+  it('draws the nearest loaded ancestor while a tile is missing', async () => {
+    const {HipsTiles, ancestorTile} = await import('../src/hipsTiles');
+    const tiles = new HipsTiles(() => {}, async url => fakeImage(url), 0);
+    const wish = [{order: 6, tile: 23611}];
+    tiles.want(wish, 0); await flush();
+    tiles.want(wish, 10); await flush();
+    const drawn = tiles.drawable(wish);
+    expect(drawn).toHaveLength(1);
+    expect(drawn[0]).toMatchObject({order: 4, tile: ancestorTile(6, 23611, 4)});
+    tiles.dispose();
+  });
+  it('remembers tiles that no mirror has and never asks for them or their children again', async () => {
+    const {HipsTiles, DSS_MIRRORS} = await import('../src/hipsTiles');
+    const urls: string[] = [];
+    const tiles = new HipsTiles(() => {}, async url => { urls.push(url); return 'missing'; }, 0);
+    const wish = [{order: 5, tile: 4000}];
+    tiles.want(wish, 0);
+    for (let i = 0; i < 5; i++) await flush();
+    expect(urls).toHaveLength(DSS_MIRRORS.length);
+    expect(new Set(urls.map(url => url.split('/Norder')[0])).size).toBe(DSS_MIRRORS.length);
+    expect(tiles.stats.missing).toBe(1);
+    tiles.want(wish, 100);
+    tiles.want([{order: 6, tile: 4000 * 4 + 1}], 200);
+    await flush();
+    expect(urls).toHaveLength(DSS_MIRRORS.length);
+    tiles.dispose();
+  });
+  it('tries the next mirror after an ordinary failure and waits before retrying', async () => {
+    const {HipsTiles, DSS_MIRRORS} = await import('../src/hipsTiles');
+    const urls: string[] = [];
+    const tiles = new HipsTiles(() => {}, async url => { urls.push(url); throw new Error('429'); }, 0);
+    tiles.want([{order: 3, tile: 10}], performance.now());
+    for (let i = 0; i < 5; i++) await flush();
+    expect(urls).toHaveLength(DSS_MIRRORS.length);
+    expect(tiles.stats.missing).toBe(0);
+    tiles.want([{order: 3, tile: 10}], performance.now());
+    expect(urls).toHaveLength(DSS_MIRRORS.length);
+    tiles.dispose();
+  });
+});

@@ -1,6 +1,6 @@
 import type {ObservingLocation} from './astronomy';
 import {hipsLocateFast} from './hips';
-import {allskyOffset, type HipsTiles} from './hipsTiles';
+import {HIPS_BASE_ORDER, allskyOffset, type HipsTiles} from './hipsTiles';
 import {milkyWayBasis} from './milkyWay';
 import type {ViewDirection} from './skyProjection';
 
@@ -46,10 +46,10 @@ export class HipsPainter {
         if (u < 0 && !belowHorizon) continue;
         const x = n * basis[0] + w * basis[3] + u * basis[6], y = n * basis[1] + w * basis[4] + u * basis[7], z = n * basis[2] + w * basis[5] + u * basis[8];
         const ra = (Math.atan2(y, x) + 2 * Math.PI) % (2 * Math.PI), sinDec = z / Math.sqrt(x * x + y * y + z * z);
-        // Same levels as the GPU shader: sharp, the preview two levels coarser, then the all-sky preview.
+        // Same levels as the GPU shader (F-079): the sharp tile, else its nearest loaded ancestor
+        // (the matching part of the coarser image, enlarged), else the all-sky preview.
         let pixel: Uint8ClampedArray | null = null, offset = 0;
-        for (const k of order > 3 ? [order, Math.max(3, order - 2)] : [order]) {
-          if (pixel) break;
+        for (let k = order; k >= HIPS_BASE_ORDER && !pixel; k--) {
           const tile = hipsLocateFast(ra, sinDec, k, located), loaded = this.tiles.get(k, tile);
           if (loaded) { pixel = loaded.pixels(); offset = located[0]; }
         }

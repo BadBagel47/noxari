@@ -19,7 +19,8 @@ import {candidateObjects} from './candidateObjects';
 import {shownAtSkyLevel, type SkyGroups, type SkyLevel} from './skyLevel';
 import {horizontalStarCatalog, projectHorizontal} from './skyProjection';
 import {starRadius, stellarBrightness} from './skyVisibility';
-import {starFill} from './starColor';
+import {drawStarSprite} from './starProfile';
+import {milkyWayMoonFactor} from './moonlight';
 import {skyOverlayExclusions} from './objectLabels';
 import {useObjectLabels} from './useObjectLabels';
 
@@ -67,6 +68,7 @@ export function SkyMap({selectedId, time, location, label, language, sunLabel, o
   const pinch = useRef<{distance: number; zoom: number} | null>(null);
   const suppressClick = useRef(false);
   const sun = useMemo(() => positionAt(Body.Sun, time, location), [time, location]);
+  const moonDimming = useMemo(() => milkyWayMoonFactor(time, location), [time, location]);
   const catalog = useMemo(() => horizontalStarCatalog(time, location), [time, location]);
   const figures = useMemo(() => constellationSky(catalog, figureMode), [catalog, figureMode]);
   const projectFigure = useMemo(() => (position: Parameters<typeof projectHorizontal>[0]) => projectHorizontal(position, size.width, size.height, zoom), [size.width, size.height, zoom]);
@@ -177,7 +179,7 @@ export function SkyMap({selectedId, time, location, label, language, sunLabel, o
       context.fillStyle = glow;
       context.fillRect(0, 0, width, height);
 
-      if (milkyWay) milkyWayPainter.current.draw(context, milkyWay, time, location, width, height, Math.max(0, Math.min(1, (-sun.altitude - 8) / 10)), null, false, zoom);
+      if (milkyWay) milkyWayPainter.current.draw(context, milkyWay, time, location, width, height, Math.max(0, Math.min(1, (-sun.altitude - 8) / 10)) * moonDimming, null, false, zoom);
 
       context.strokeStyle = 'rgba(141,189,225,.28)';
       context.lineWidth = 1;
@@ -250,11 +252,8 @@ export function SkyMap({selectedId, time, location, label, language, sunLabel, o
         for (const star of stars) {
           const brightness = stellarBrightness(star.magnitude);
           context.globalAlpha = starVisibility * (0.28 + brightness * 0.72);
-          context.fillStyle = starFill(star.ci);
-          const radius = starRadius(star.magnitude) * .92;
-          context.beginPath();
-          context.arc(star.x, star.y, radius, 0, Math.PI * 2);
-          context.fill();
+          // F-079: the same soft-edged disc with a faint halo as in the eye-level view.
+          drawStarSprite(context, star.x, star.y, starRadius(star.magnitude) * .92, dpr, star.ci);
         }
         context.globalAlpha = 1;
       }
@@ -262,7 +261,7 @@ export function SkyMap({selectedId, time, location, label, language, sunLabel, o
     };
     render();
     return () => cancelAnimationFrame(frame);
-  }, [projectFigure, projectArtNode, size, zoom, stars, figures, boundaries, showFigures, showFigureNames, figureMode, showBoundaries, showArt, showGrid, showEcliptic, artSky, ecliptic, artLoaded, reducedMotion, sun.altitude, milkyWay, time, location, objectTrack, satellites]);
+  }, [projectFigure, projectArtNode, size, zoom, stars, figures, boundaries, showFigures, showFigureNames, figureMode, showBoundaries, showArt, showGrid, showEcliptic, artSky, ecliptic, artLoaded, reducedMotion, sun.altitude, moonDimming, milkyWay, time, location, objectTrack, satellites]);
 
   return <div className="sky-canvas sky-map" ref={container} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={finishPointer} onPointerCancel={finishPointer} onLostPointerCapture={finishPointer} onClickCapture={event => { if (suppressClick.current && event.detail !== 0) { event.preventDefault(); event.stopPropagation(); } }}>
     <canvas ref={canvas} aria-label={language === 'sv' ? 'Beräknad zenitcentrerad himmel med egenrörelse och valbara stjärnbildsfigurer och IAU-gränser; horisonten är den yttre cirkeln. Nyp för att zooma.' : 'Calculated zenith-centered sky with proper motion and optional constellation figures and IAU boundaries; horizon is the outer circle. Pinch to zoom.'} role="img"/>

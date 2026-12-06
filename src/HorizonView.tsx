@@ -38,6 +38,9 @@ import {starFill} from './starColor';
 import {milkyWayZoomFade} from './milkyWay';
 import {HIPS_BLACK, HipsPainter, MAX_SKY_ZOOM, hipsAlpha} from './hipsPainter';
 import {HipsTiles, wantedTiles} from './hipsTiles';
+import {HIPS_SLOTS} from './gpuSky';
+import {drawStarSprite} from './starProfile';
+import {milkyWayMoonFactor} from './moonlight';
 import {FAINT_TINTS, faintTintGroups} from './gaiaStars';
 import type {usePhoneOrientation} from './usePhoneOrientation';
 import {skyOverlayExclusions} from './objectLabels';
@@ -118,9 +121,8 @@ export function HorizonView({frames, selectedId, time, timeMode, location, label
   const hipsPainter = useRef<HipsPainter | null>(null);
   hipsPainter.current ??= new HipsPainter(hipsTiles.current);
   const lastPose = useRef({key: '', at: 0});
-  const lastZoom = useRef({zoom: 1, at: 0});
   const settleTimer = useRef<number | null>(null);
-  useEffect(() => () => { if (settleTimer.current) window.clearTimeout(settleTimer.current); }, []);
+  useEffect(() => () => { if (settleTimer.current) window.clearTimeout(settleTimer.current); hipsTiles.current?.dispose(); }, []);
   const gpu = useRef<HorizonGpu | null>(null);
   const [performanceScene] = useState<PerformanceScene>(() => ({backend: 'canvas', reason: 'not-drawn', driver: '',
     preference: skyRendererPreference(window.location.search), width: 0, height: 0, dpr: 1, zoom: 1, starCount: 0,
@@ -213,6 +215,8 @@ export function HorizonView({frames, selectedId, time, timeMode, location, label
   const objectTrack = useMemo(() => pathNight ? {...pathNight, ...pathStars} : null, [pathNight, pathStars]);
   const preparedBoundaries = useMemo(() => boundaries.map(arc => prepareHorizontalDirections(arc)), [boundaries]);
   const sun = useMemo(() => positionAt(Body.Sun, time, location), [time, location]);
+  // F-079: the Milky Way fades in moonlight (simple estimate from the Moon's altitude and phase).
+  const moonDimming = useMemo(() => milkyWayMoonFactor(time, location), [time, location]);
   // F-055: satellites move about 1°/s, so in live mode they use the wall clock, cached per 200 ms
   // (shared by drawing and tap picking). A plain timer asks the shared scheduler for frames; no extra RAF.
   const satelliteCache = useRef<{key: string; list: SatelliteSky[]}>({key: '', list: []});
@@ -421,7 +425,7 @@ export function HorizonView({frames, selectedId, time, timeMode, location, label
       if (milkyWay && fade.values.milkyWay > 0) {
         // F-039: the Milky Way steps back a little where drawings are shown, so they read on top.
         // F-060: as in planetarium programs the glow steps back when zooming in, so resolved stars read on top of it.
-        const visibility = Math.max(0, Math.min(1, (-sun.altitude - 8) / 10)) * fade.values.milkyWay * (1 - .25 * fade.values.art) * milkyWayZoomFade(zoom);
+        const visibility = Math.max(0, Math.min(1, (-sun.altitude - 8) / 10)) * moonDimming * fade.values.milkyWay * (1 - .25 * fade.values.art) * milkyWayZoomFade(zoom);
         if (!renderer?.drawMilkyWay(context, width, height, dpr, view, visibility, belowReveal > 0, zoom, milkyBasis, sceneKey)) {
           milkyWayPainter.current.draw(context, milkyWay, time, location, width, height, visibility, view, belowReveal > 0, zoom, viewMoving);
         }
@@ -434,15 +438,10 @@ export function HorizonView({frames, selectedId, time, timeMode, location, label
       if (deep > 0 && hipsPainter.current && hipsTiles.current) {
         const moving = viewMoving;
         const wanted = wantedTiles(view, zoom, time, location, width, height);
-        // While the zoom is changing, only the coarse preview level is fetched; the sharp level once it rests.
-        if (zoom !== lastZoom.current.zoom) lastZoom.current = {zoom, at: nowMs};
-        const zooming = nowMs - lastZoom.current.at < 300;
-        hipsTiles.current.want(zooming ? wanted.tiles.filter(tile => tile.order < wanted.order || wanted.order === 3) : wanted.tiles);
-        if (zooming) {
-          if (settleTimer.current) window.clearTimeout(settleTimer.current);
-          settleTimer.current = window.setTimeout(() => { settleTimer.current = null; frames.invalidate(); }, 320);
-        }
-        const loaded = wanted.tiles.flatMap(key => { const tile = hipsTiles.current!.get(key.order, key.tile); return tile ? [tile] : []; });
+        // F-079: parent first, finer tiles only after a short rest (the loader keeps its own timer),
+        // and the nearest loaded ancestor of every tile still missing is drawn meanwhile.
+        hipsTiles.current.want(wanted.tiles);
+        const loaded = hipsTiles.current.drawable(wanted.tiles, HIPS_SLOTS);
         const hipsOnGpu = Boolean(renderer?.drawHips(context, width, height, Math.min(dpr, 1.5), view, zoom, milkyBasis, wanted.order, loaded, hipsTiles.current.allsky, deep, belowReveal > 0, HIPS_BLACK));
         // Diagnostics for browser tests: which path drew the sky images.
         if (root.current) root.current.dataset.hips = hipsOnGpu ? 'gpu' : 'canvas';
@@ -508,11 +507,8 @@ export function HorizonView({frames, selectedId, time, timeMode, location, label
             const brightness = stellarBrightness(star.magnitude);
             // F-049: stars dim a little close to the horizon (atmospheric extinction look).
             context.globalAlpha = visibility * (.28 + brightness * .72) * (star.altitude < 0 ? 1 : .55 + .45 * Math.min(1, star.altitude / 15));
-            context.fillStyle = starFill(star.ci);
-            const radius = starRadius(star.magnitude);
-            context.beginPath();
-            context.arc(point.x, point.y, radius, 0, Math.PI * 2);
-            context.fill();
+            // F-079: soft-edged disc with a faint halo, the same profile as the GPU shader.
+            drawStarSprite(context, point.x, point.y, starRadius(star.magnitude), dpr, star.ci);
           }
           if (faint && magnitudeLimit > 6.5) {
             const tint = faint.ci;
@@ -649,7 +645,7 @@ export function HorizonView({frames, selectedId, time, timeMode, location, label
       return Boolean(animating) || fade.animating || Boolean(artFading);
     };
     frames.setRenderer(render);
-  }, [projectFigure, projectArt, frames, size, view, zoom, stars, figures, boundaries, preparedBoundaries, showFigures, showFigureNames, figureMode, showBoundaries, showArt, showGrid, showEcliptic, showMilkyWay, artSky, ecliptic, reducedMotion, sun.altitude, milkyWay, milkyBasis, sceneKey, time, timeMode, location, performanceScene, phone.active, showLandscape, skyLevel, skyGroups, faint, magnitudeLimit, comparisonStatus.active, selectedId, finderTarget, language, objectTrack, satellitesShown]);
+  }, [projectFigure, projectArt, frames, size, view, zoom, stars, figures, boundaries, preparedBoundaries, showFigures, showFigureNames, figureMode, showBoundaries, showArt, showGrid, showEcliptic, showMilkyWay, artSky, ecliptic, reducedMotion, sun.altitude, moonDimming, milkyWay, milkyBasis, sceneKey, time, timeMode, location, performanceScene, phone.active, showLandscape, skyLevel, skyGroups, faint, magnitudeLimit, comparisonStatus.active, selectedId, finderTarget, language, objectTrack, satellitesShown]);
 
   const move = (heading: number, pitch: number) => onViewChange(current => ({heading: wrap(current.heading + heading), pitch: clampViewPitch(current.pitch + pitch)}));
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {

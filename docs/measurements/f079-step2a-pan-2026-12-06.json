@@ -1,0 +1,23 @@
+{
+  "what": "F-079 step 2A: scripted touch pan, 150 frames, frame intervals in ms (requestAnimationFrame). Chromium headless with software rendering (SwiftShader for GPU); not a phone measurement.",
+  "viewport": "390x844, DPR 2, 2026-01-15T22:00Z Stockholm, Now",
+  "builds": {"old": "4b6b96f (before step 2A)", "new": "step 2A working tree"},
+  "rows": [
+    {"variant":"old","renderer":"gpu","zoom":"1x","median":47,"p95":55,"max":79,"longTasks":2},
+    {"variant":"new","renderer":"gpu","zoom":"1x","median":47,"p95":55,"max":73,"longTasks":0},
+    {"variant":"new","renderer":"gpu","zoom":"1x","median":47,"p95":57,"max":79,"longTasks":2},
+    {"variant":"old","renderer":"gpu","zoom":"1x","median":46,"p95":54,"max":85,"longTasks":2},
+    {"variant":"old","renderer":"gpu","zoom":"18x","median":47,"p95":57,"max":79,"longTasks":2},
+    {"variant":"new","renderer":"gpu","zoom":"18x","median":46,"p95":55,"max":63,"longTasks":0},
+    {"variant":"new","renderer":"gpu","zoom":"18x","median":46,"p95":54,"max":69,"longTasks":0},
+    {"variant":"old","renderer":"gpu","zoom":"18x","median":46,"p95":61,"max":81,"longTasks":1},
+    {"variant":"old","renderer":"canvas","zoom":"1x","median":32,"p95":40,"max":57,"longTasks":0},
+    {"variant":"new","renderer":"canvas","zoom":"1x","median":32,"p95":46,"max":55,"longTasks":0},
+    {"variant":"new","renderer":"canvas","zoom":"1x","median":32,"p95":42,"max":53,"longTasks":0},
+    {"variant":"old","renderer":"canvas","zoom":"1x","median":32,"p95":40,"max":48,"longTasks":0},
+    {"variant":"old","renderer":"canvas","zoom":"18x","median":32,"p95":37,"max":59,"longTasks":0},
+    {"variant":"new","renderer":"canvas","zoom":"18x","median":32,"p95":43,"max":56,"longTasks":0},
+    {"variant":"new","renderer":"canvas","zoom":"18x","median":33,"p95":47,"max":65,"longTasks":0},
+    {"variant":"old","renderer":"canvas","zoom":"18x","median":32,"p95":41,"max":56,"longTasks":0}
+  ]
+}

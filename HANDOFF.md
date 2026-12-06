@@ -11,17 +11,17 @@ En mobilförst, Stellarium-inspirerad planetariewebbapp (React/TypeScript/Vite) 
 
 ## Senaste ändringar
 
-1. 2026-12-06 — F-079 steg 1: cleanroom-beskrivning av hur Stellarium löser himlen (himmelsbilder, stjärnor, atmosfär, kataloger, Vintergatan) i docs/research/stellarium-sky.md; steg 2 ska köras i en ny session.
-2. 2026-12-06 — B-001: Följ använder kompassen direkt (sann nord för vald plats, lätt utjämning); rörelsesensorn bara som reserv; inga automatiska hopp; riktningsrapport v3 med tiominutersspår; fysisk kontroll kvar.
-3. 2026-12-06 — F-078 + B-022: appen startar på Nu efter solnedgången (annars kvällshimlen, med förklaring och ”Visa nu”), klockslaget först i sökfältet, valet ”När appen öppnas”; vitest 4.1.12 (0 kända brister i testverktyget); fysisk kontroll kvar.
-4. 2026-11-20 — B-021 + F-077: objektets bana syns på alla zoomnivåer (till 200×) och klockslagen skrivs ”kl. 23” med tvärstreck på linjen; fysisk kontroll kvar.
-5. 2026-11-14 — B-001 upptagen igen: användarens riktningsrapport analyserad (hopp −55° och +116° vid automatisk rättning); förslag att följa kompassströmmen direkt väntar på godkännande; fynden rapporterade till geo-kit. Ingen kod ändrad.
+1. 2026-12-06 — F-079 steg 2A (cleanroom, ny session som inte läst Stellariums kod): himmelsbilder utan synlig laddning (förälder först, närmaste laddade förfader medan en ruta saknas, 0,6 s fördröjning för finare rutor, minne för rutor som saknas), stjärnor som mjuk skiva med svag gloria (samma profil i GPU och Canvas, stjärnatlasen borttagen), Vintergatan bleknar i månsken. Tester, webbläsarskript och skärmbilder i mjukvarurenderare; fysisk kontroll kvar.
+2. 2026-12-06 — F-079 steg 1: cleanroom-beskrivning av hur Stellarium löser himlen (himmelsbilder, stjärnor, atmosfär, kataloger, Vintergatan) i docs/research/stellarium-sky.md; steg 2 ska köras i en ny session.
+3. 2026-12-06 — B-001: Följ använder kompassen direkt (sann nord för vald plats, lätt utjämning); rörelsesensorn bara som reserv; inga automatiska hopp; riktningsrapport v3 med tiominutersspår; fysisk kontroll kvar.
+4. 2026-12-06 — F-078 + B-022: appen startar på Nu efter solnedgången (annars kvällshimlen, med förklaring och ”Visa nu”), klockslaget först i sökfältet, valet ”När appen öppnas”; vitest 4.1.12 (0 kända brister i testverktyget); fysisk kontroll kvar.
+5. 2026-11-20 — B-021 + F-077: objektets bana syns på alla zoomnivåer (till 200×) och klockslagen skrivs ”kl. 23” med tvärstreck på linjen; fysisk kontroll kvar.
 
 Full historik med testbevis och commits: [docs/HANDOFF_LOG.md](docs/HANDOFF_LOG.md) och git.
 
 ## Nästa steg
 
-F-079 steg 2 (A/B/C) väntar på användarens val och ska köras i en ny session som inte läst Stellariums kod; fysisk kontroll av B-001 (Följ med kompassen) och F-078 väntar på användaren. Se [BACKLOG.md](BACKLOG.md). Parkerat: se backloggen. Fysisk mobilkontroll av allt från 2026-11-12 väntar på användaren.
+F-079 steg 2A är byggt (fysisk kontroll kvar); steg 2b (stjärnmodell) och 2c (atmosfär) väntar på användarens val och ska köras i en session som inte läst Stellariums kod. Agentreglerna är nu v1.14 (repot anpassat till v1.6): anpassning enligt SETUP.md väntar på användarens godkännande; fysisk kontroll av B-001 (Följ med kompassen) och F-078 väntar på användaren. Se [BACKLOG.md](BACKLOG.md). Parkerat: se backloggen. Fysisk mobilkontroll av allt från 2026-11-12 väntar på användaren.
 
 ## Mål och arbetssätt
 
@@ -55,6 +55,8 @@ F-079 steg 2 (A/B/C) väntar på användarens val och ska köras i en ny session
 - 2026-12-06 — Lösningar från projekt med starkare licens (t.ex. Stellarium, AGPL/GPL) studeras bara i cleanroom: en session läser och skriver en beskrivning utan kod, en annan session som inte sett koden bygger från beskrivningen (F-079).
 
 ## Begränsningar och engångsåtgärder
+
+- 2026-12-06: Playwright finns i miljön som `/opt/node-tools/node_modules/playwright/index.mjs` (sätt `PLAYWRIGHT_MODULE`) och Chromium som `/opt/pw-browsers/chromium` (`CHROMIUM_PATH`). `verify_surface_comparison` och `verify_performance_report` faller på en bildruta för mycket i viloläge även på bygget före F-079 steg 2A (tidskänsliga i mjukvarurenderaren).
 
 - 2026-11-13: ESA:s Gaia-arkiv svarade 429 (”maximum number of jobs per user … (50)” för anonyma användare); `gaia.ari.uni-heidelberg.de` (samma Gaia DR3, radgräns 100 000) tillagd i miljön och använd för F-065.
 - 2026-11-13: miljön fick även `irsa.ipac.caltech.edu`, `stpubdata.s3.us-east-1.amazonaws.com`, `casda.csiro.au` (DSS-speglar, F-063). CDS bildservrar (`alasky` för data, `alaskybis`) fungerar inte härifrån.

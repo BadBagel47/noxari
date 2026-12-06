@@ -55,7 +55,7 @@ try {
    equal &&= image.length===expected.length && image.every((v,j)=>v===expected[j]);
   }
   const reused={...counts};
-  paint(1.25); // Evict the least recently used atlas, never grow past two.
+  paint(1.25); // A third density (formerly a third atlas) must not create textures.
   paint(1.5);
   const afterThird={...counts};
   paint(2,180,128,96); // A genuine aspect/raster-size change needs a new FBO check.
@@ -80,11 +80,12 @@ try {
  assert.equal(result.warm.resizes,2);assert.equal(result.reused.resizes,2,'DPR alternation does not resize the backing store');assert.equal(result.afterThird.resizes,2);assert.equal(result.resized.resizes,4,'real CSS resize replaces capacity');
  assert.equal(result.fractionalMaxDifference,0,'fractional CSS size and low densities preserve fresh-renderer coverage');
  assert.equal(result.glError,0);assert.equal(result.equal,true,'cached DPR coverage must match the first draw exactly');
- assert.equal(result.warm.atlasUploads,2);assert.equal(result.reused.atlasUploads,2,'DPR alternation must not upload warmed atlases');
+ // F-079: stars are shaded procedurally, so drawing at any density uploads no star textures.
+ assert.equal(result.afterThird.atlasUploads,0,'no star atlas uploads');
  assert.equal(result.warm.attachments,1);assert.equal(result.reused.attachments,1,'pose and DPR changes retain raster attachment');
- assert.equal(result.reused.statusChecks,1);assert.equal(result.afterThird.atlasUploads,3,'third density creates only its atlas');
- assert.equal(result.afterThird.maxTextures,2,'two resident atlas textures maximum');
+ assert.equal(result.reused.statusChecks,1);
+ assert.equal(result.afterThird.maxTextures,0,'drawing at new densities creates no textures');
  assert.equal(result.resized.attachments,2);assert.equal(result.resized.statusChecks,2,'changed raster storage is checked');
  assert.equal(result.liveAfterDispose,0);assert.equal(result.allNewTexturesDeleted,true);assert.deepEqual(errors,[]);
- console.log('PASS real WebGL atlas reuse, exact warmed coverage, bounded eviction, raster recheck and disposal',JSON.stringify(result));
+ console.log('PASS real WebGL procedural stars (no atlas), exact repeated coverage, raster recheck and disposal',JSON.stringify(result));
 } finally {await browser.close();}
