@@ -12,8 +12,7 @@ import type {ViewDirection} from './skyProjection';
  */
 export const HIPS_START_ZOOM = 3;
 export const MAX_SKY_ZOOM = 200;
-/** 0 below 3×, fully shown from 6×. */
-export const hipsAlpha = (zoom: number) => Math.max(0, Math.min(1, (zoom - HIPS_START_ZOOM) / 3));
+/** F-079 step 2b: how strongly the images show now comes from the star model (starModel.hipsModelAlpha). */
 /** DSS sky background level (0–255), subtracted so the photo adds light to Noxari's own sky. */
 export const HIPS_BLACK = 16;
 

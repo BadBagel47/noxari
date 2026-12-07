@@ -11,17 +11,17 @@ En mobilförst, Stellarium-inspirerad planetariewebbapp (React/TypeScript/Vite) 
 
 ## Senaste ändringar
 
-1. 2026-12-06 — F-079 steg 2A (cleanroom, ny session som inte läst Stellariums kod): himmelsbilder utan synlig laddning (förälder först, närmaste laddade förfader medan en ruta saknas, 0,6 s fördröjning för finare rutor, minne för rutor som saknas), stjärnor som mjuk skiva med svag gloria (samma profil i GPU och Canvas, stjärnatlasen borttagen), Vintergatan bleknar i månsken. Tester, webbläsarskript och skärmbilder i mjukvarurenderare; fysisk kontroll kvar.
-2. 2026-12-06 — F-079 steg 1: cleanroom-beskrivning av hur Stellarium löser himlen (himmelsbilder, stjärnor, atmosfär, kataloger, Vintergatan) i docs/research/stellarium-sky.md; steg 2 ska köras i en ny session.
-3. 2026-12-06 — B-001: Följ använder kompassen direkt (sann nord för vald plats, lätt utjämning); rörelsesensorn bara som reserv; inga automatiska hopp; riktningsrapport v3 med tiominutersspår; fysisk kontroll kvar.
-4. 2026-12-06 — F-078 + B-022: appen startar på Nu efter solnedgången (annars kvällshimlen, med förklaring och ”Visa nu”), klockslaget först i sökfältet, valet ”När appen öppnas”; vitest 4.1.12 (0 kända brister i testverktyget); fysisk kontroll kvar.
-5. 2026-11-20 — B-021 + F-077: objektets bana syns på alla zoomnivåer (till 200×) och klockslagen skrivs ”kl. 23” med tvärstreck på linjen; fysisk kontroll kvar.
+1. 2026-12-07 — B-023 + B-024 + F-079 steg 2b (”Kör A och B”): Följ dämpar kompassens fladder när telefonen står still men följer direkt vid vridning; en gemensam stjärnmodell i cleanroom (gränsen växer jämnt med zoomen och sänks av månljus, inget stjärntäcke vid 3×, himmelsbilder och Gaia följer samma gräns). Tester, webbläsarskript och skärmbilder i mjukvarurenderare; fysisk kontroll kvar.
+2. 2026-12-06 — F-079 steg 2A (cleanroom, ny session som inte läst Stellariums kod): himmelsbilder utan synlig laddning (förälder först, närmaste laddade förfader medan en ruta saknas, 0,6 s fördröjning för finare rutor, minne för rutor som saknas), stjärnor som mjuk skiva med svag gloria (samma profil i GPU och Canvas, stjärnatlasen borttagen), Vintergatan bleknar i månsken. Tester, webbläsarskript och skärmbilder i mjukvarurenderare; fysisk kontroll kvar.
+3. 2026-12-06 — F-079 steg 1: cleanroom-beskrivning av hur Stellarium löser himlen (himmelsbilder, stjärnor, atmosfär, kataloger, Vintergatan) i docs/research/stellarium-sky.md; steg 2 ska köras i en ny session.
+4. 2026-12-06 — B-001: Följ använder kompassen direkt (sann nord för vald plats, lätt utjämning); rörelsesensorn bara som reserv; inga automatiska hopp; riktningsrapport v3 med tiominutersspår; fysisk kontroll kvar.
+5. 2026-12-06 — F-078 + B-022: appen startar på Nu efter solnedgången (annars kvällshimlen, med förklaring och ”Visa nu”), klockslaget först i sökfältet, valet ”När appen öppnas”; vitest 4.1.12 (0 kända brister i testverktyget); fysisk kontroll kvar.
 
 Full historik med testbevis och commits: [docs/HANDOFF_LOG.md](docs/HANDOFF_LOG.md) och git.
 
 ## Nästa steg
 
-F-079 steg 2A är byggt (fysisk kontroll kvar); steg 2b (stjärnmodell) och 2c (atmosfär) väntar på användarens val och ska köras i en session som inte läst Stellariums kod. Agentreglerna är nu v1.14 (repot anpassat till v1.6): anpassning enligt SETUP.md väntar på användarens godkännande; fysisk kontroll av B-001 (Följ med kompassen) och F-078 väntar på användaren. Se [BACKLOG.md](BACKLOG.md). Parkerat: se backloggen. Fysisk mobilkontroll av allt från 2026-11-12 väntar på användaren.
+F-079 steg 2A och 2b, B-023 och B-024 är byggda (fysisk kontroll kvar); steg 2c (atmosfär) väntar på användarens val och ska köras i en session som inte läst Stellariums kod. Agentreglerna är nu v1.14 (repot anpassat till v1.6): anpassning enligt SETUP.md väntar på användarens godkännande; fysisk kontroll av B-001 (Följ med kompassen) och F-078 väntar på användaren. Se [BACKLOG.md](BACKLOG.md). Parkerat: se backloggen. Fysisk mobilkontroll av allt från 2026-11-12 väntar på användaren.
 
 ## Mål och arbetssätt
 
@@ -51,6 +51,7 @@ F-079 steg 2A är byggt (fysisk kontroll kvar); steg 2b (stjärnmodell) och 2c (
 - 2026-11-14 — B-001 (riktningsfel med Följ) tas upp igen på användarens begäran; analys först, ändring av sensorlogiken först efter godkänt förslag. Fynd rapporteras också till geo-kit (publikt: bara sammanfattade mätvärden, inga råa loggar).
 - 2026-11-21 — Startvy (ändrar F-021): appen startar på Nu när solen har gått ner, annars på Kvällshimmel (F-078, byggt 2026-12-06; går att ändra under Tid och plats → När appen öppnas).
 - 2026-11-21 — Inget ”&” i rubriker, knappar eller andra texter i appen; skriv ”och” / ”and” (användarens beslut, projektregel i AGENTS.md).
+- 2026-12-07 — ”Kör A och B”: Följ använder anpassad utjämning (B-023); stjärnor följer en gemensam stjärnmodell i stället för zoomtabellen (F-079 steg 2b, B-024). Projektreglerna i AGENTS.md uppdaterade därefter.
 - 2026-12-06 — Telefonföljning (B-001, användarens ”Kör A”): kompassströmmen styr vyn direkt, rättad till sann nord med WMM2025; relativa strömmen bara som reserv; inga automatiska hopp. Ersätter regeln om den relativa sensormodellen i AGENTS.md.
 - 2026-12-06 — Lösningar från projekt med starkare licens (t.ex. Stellarium, AGPL/GPL) studeras bara i cleanroom: en session läser och skriver en beskrivning utan kod, en annan session som inte sett koden bygger från beskrivningen (F-079).
 

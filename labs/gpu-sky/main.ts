@@ -7,6 +7,7 @@ import {prepareHorizontalStars, projectPerspective, type ViewDirection} from '..
 import {MilkyWayPainter, milkyWaySample, type MilkyWayTexture} from '../../src/milkyWay';
 import type {ObservingLocation} from '../../src/astronomy';
 import {drawStarSprite} from '../../src/starProfile';
+import {starModelAlpha, starModelLimit, starModelRadius} from '../../src/starModel';
 
 declare const __LAB_BUILD_REF__: string;
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -36,7 +37,7 @@ type LabApi = {
   cancel: () => void;
   gpu: () => GpuSky | null;
   scene: () => LabScene;
-  testing: {GpuSky: typeof GpuSky; prepareHorizontalStars: typeof prepareHorizontalStars; projectPerspective: typeof projectPerspective; MilkyWayPainter: typeof MilkyWayPainter; milkyWaySample: typeof milkyWaySample; texture: MilkyWayTexture; drawStarSprite: typeof drawStarSprite};
+  testing: {GpuSky: typeof GpuSky; prepareHorizontalStars: typeof prepareHorizontalStars; projectPerspective: typeof projectPerspective; MilkyWayPainter: typeof MilkyWayPainter; milkyWaySample: typeof milkyWaySample; texture: MilkyWayTexture; drawStarSprite: typeof drawStarSprite; starModel: {alpha: typeof starModelAlpha; radius: typeof starModelRadius; limit: typeof starModelLimit}};
 };
 declare global {interface Window {skyLab: LabApi}}
 
@@ -208,7 +209,7 @@ async function main() {
   window.skyLab = {
     configure, render: () => render(performance.now()), sweep: (requested, count) => exclusive(() => sweep(requested, count)), compare: compareModes,
     cancel: () => {cancelled = true;}, gpu: () => gpu, scene: () => scene,
-    testing: {GpuSky, prepareHorizontalStars, projectPerspective, MilkyWayPainter, milkyWaySample, texture, drawStarSprite},
+    testing: {GpuSky, prepareHorizontalStars, projectPerspective, MilkyWayPainter, milkyWaySample, texture, drawStarSprite, starModel: {alpha: starModelAlpha, radius: starModelRadius, limit: starModelLimit}},
   };
   status.textContent = `Redo. ${scene.stars.length.toLocaleString('sv-SE')} stjärnor, alla 88 figurer och IAU-gränser. Inga sensorer används.`;
   request();

@@ -1,11 +1,10 @@
 import type {MilkyWayTexture} from './milkyWay';
 import type {PreparedHorizontalStar, ViewDirection} from './skyProjection';
-import {starRadius, stellarBrightness} from './skyVisibility';
 import {faintCount, type FaintSky} from './binocularStars';
 import {MILKY_WAY_COLOR_STRENGTH, MILKY_WAY_RASTER} from './milkyWay';
-import {faintStarBrightness} from './skyLevel';
 import type {PerformanceFrame} from './skyPerformance';
-import {STAR_HALO_MIN_RADIUS, STAR_PROFILE_GLSL} from './starProfile';
+import {STAR_PROFILE_GLSL} from './starProfile';
+import {STAR_MODEL_GLSL, drawnStarLimit, starModelLimit} from './starModel';
 
 export const HIPS_SLOTS = 32;
 const quadVertex = `#version 300 es
@@ -123,8 +122,8 @@ void main(){
 const starVertex = `#version 300 es
 precision highp float;
 layout(location=0) in vec3 direction;
-layout(location=1) in float radius;
-layout(location=2) in float brightness;
+layout(location=1) in float layer;
+layout(location=2) in float unused;
 layout(location=3) in float magnitude;
 layout(location=4) in float colorIndex;
 uniform vec4 pose;
@@ -134,10 +133,11 @@ uniform float focal;
 uniform float dpr;
 uniform vec2 visibility;
 uniform bool below;
-uniform float magnitudeLimit;
+uniform float modelLimit;
 uniform float faintDim;
 flat out float spriteSize;flat out float radiusPx;flat out float halo;flat out float alpha;flat out vec3 tint;
 ${STAR_PROFILE_GLSL}
+${STAR_MODEL_GLSL}
 // F-049: same B–V colour ramp as src/starColor.ts.
 vec3 ramp(float ci){
   vec3 c=vec3(155.,178.,255.);
@@ -155,13 +155,16 @@ void main(){
   float ch=pose.x,sh=pose.y,cp=pose.z,sp=pose.w;
   float forward=direction.x*ch+direction.y*sh;
   float depth=forward*cp+direction.z*sp;
-  alpha=(direction.z<0.0?max(visibility.x,visibility.y):visibility.x)*brightness;
+  // F-079 step 2b: opacity and radius from the shared star model (Δ = limit − magnitude, src/starModel.ts).
+  float above=modelLimit-magnitude;
+  float radius=starRadiusAt(above);
+  alpha=(direction.z<0.0?max(visibility.x,visibility.y):visibility.x)*starAlphaAt(above);
   // F-049: stars dim a little close to the horizon (atmospheric extinction look); sin(15°)≈0.259.
   if(direction.z>=0.0)alpha*=0.55+0.45*clamp(direction.z/0.259,0.0,1.0);
-  // F-043: stars fainter than V 6.5 fade in as the zoom-dependent limit passes them.
-  if(magnitude>6.5)alpha*=(magnitude>magnitudeLimit?0.0:clamp((magnitudeLimit-magnitude)/0.4+0.25,0.0,1.0))*faintDim;
-  radiusPx=radius*dpr;halo=radius>=${STAR_HALO_MIN_RADIUS.toFixed(1)}?1.0:0.0;
-  spriteSize=ceil(2.0*starReach(radiusPx,halo>0.5))+2.0;gl_PointSize=spriteSize;
+  // F-062: faint-catalogue stars step back where the DSS images (which show their own stars) take over.
+  if(layer>0.5)alpha*=faintDim;
+  radiusPx=radius*dpr;halo=starHalo(radius);
+  spriteSize=ceil(2.0*starReach(radiusPx,halo))+2.0;gl_PointSize=spriteSize;
   if(depth<=0.0||(direction.z<0.0&&!below)||alpha<=0.0){gl_Position=vec4(2.0,2.0,2.0,1.0);return;}
   float right=direction.y*ch-direction.x*sh;
   float up=direction.z*cp-forward*sp;
@@ -174,7 +177,7 @@ precision highp float;
 flat in float spriteSize;flat in float radiusPx;flat in float halo;flat in float alpha;flat in vec3 tint;out vec4 color;
 ${STAR_PROFILE_GLSL}
 void main(){
-  float a=alpha*starProfile(length((gl_PointCoord-0.5)*spriteSize),radiusPx,halo>0.5);
+  float a=alpha*starProfile(length((gl_PointCoord-0.5)*spriteSize),radiusPx,halo);
   color=vec4(tint*a,a);
 }`;
 
@@ -185,15 +188,15 @@ export function packStars(stars: PreparedHorizontalStar[], faint: FaintSky | nul
     star.cosAltitude * star.cosAzimuth,
     star.cosAltitude * star.sinAzimuth,
     star.sinAltitude,
-    starRadius(star.magnitude),
-    .28 + stellarBrightness(star.magnitude) * .72,
-    // The bright subset is always drawn in full; only F-043 faint stars carry a real fade magnitude.
-    Math.min(6.5, star.magnitude),
+    // F-079 step 2b: layer 0 = bright catalogue, 1 = faint catalogues; look comes from the magnitude.
+    0,
+    0,
+    star.magnitude,
     star.ci ?? .45,
   ], index * STRIDE));
   if (faint) for (let i = 0, offset = stars.length * STRIDE; i < faint.count; i++, offset += STRIDE) {
     packed[offset] = faint.direction[i * 3];packed[offset + 1] = faint.direction[i * 3 + 1];packed[offset + 2] = faint.direction[i * 3 + 2];
-    packed[offset + 3] = .8;packed[offset + 4] = faintStarBrightness(faint.magnitude[i]);packed[offset + 5] = faint.magnitude[i];packed[offset + 6] = faint.ci ? faint.ci[i] : .45;
+    packed[offset + 3] = 1;packed[offset + 4] = 0;packed[offset + 5] = faint.magnitude[i];packed[offset + 6] = faint.ci ? faint.ci[i] : .45;
   }
   return packed;
 }
@@ -451,7 +454,7 @@ export class GpuSky {
   /** Set by the owner: request another frame (used while tile uploads are spread over frames). */
   invalidateSoon: (() => void) | null = null;
 
-  drawStars(context: CanvasRenderingContext2D, width: number, height: number, dpr: number, view: ViewDirection, starVisibility: number, belowReveal: number, zoom: number, magnitudeLimit = 6.5, faintDim = 1) {
+  drawStars(context: CanvasRenderingContext2D, width: number, height: number, dpr: number, view: ViewDirection, starVisibility: number, belowReveal: number, zoom: number, modelLimit = starModelLimit(zoom), faintDim = 1) {
     this.surface(width, height, dpr);
     const gl = this.gl;
     gl.enable(gl.BLEND);gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -463,11 +466,12 @@ export class GpuSky {
     gl.uniform1f(this.uniform(this.starsProgram, 'dpr'), dpr);
     gl.uniform2f(this.uniform(this.starsProgram, 'visibility'), starVisibility, belowReveal);
     gl.uniform1i(this.uniform(this.starsProgram, 'below'), Number(belowReveal > 0));
-    gl.uniform1f(this.uniform(this.starsProgram, 'magnitudeLimit'), magnitudeLimit);
+    gl.uniform1f(this.uniform(this.starsProgram, 'modelLimit'), modelLimit);
+    const drawn = drawnStarLimit(modelLimit);
     // F-062: faint stars step back where the DSS images (which show their own stars) take over.
     gl.uniform1f(this.uniform(this.starsProgram, 'faintDim'), faintDim);
     // Faint stars are sorted by magnitude, so only the prefix up to the limit is submitted.
-    gl.drawArrays(gl.POINTS, 0, this.starCount + (magnitudeLimit > 6.5 && this.sceneFaint ? faintCount(this.sceneFaint.magnitude, magnitudeLimit) : 0));
+    gl.drawArrays(gl.POINTS, 0, this.starCount + (drawn > 6.5 && this.sceneFaint ? faintCount(this.sceneFaint.magnitude, drawn) : 0));
     this.copy(context, this.pixelWidth / dpr, this.pixelHeight / dpr);
   }
 

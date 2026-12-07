@@ -27,3 +27,16 @@ export const moonlitMilkyWay = (light: number) => 1 / (1 + MOONLIGHT_SENSITIVITY
 export function milkyWayMoonFactor(time: Date, location: ObservingLocation) {
   return moonlitMilkyWay(moonSkyLight(positionAt(Body.Moon, time, location).altitude, Illumination(Body.Moon, time).mag));
 }
+
+/** F-079 step 2b: the Moon's place and light, shared by the Milky Way dimming and the star model's adaptation. */
+export function moonState(time: Date, location: ObservingLocation) {
+  const position = positionAt(Body.Moon, time, location), light = moonSkyLight(position.altitude, Illumination(Body.Moon, time).mag);
+  return {altitude: position.altitude, azimuth: position.azimuth, light, milkyWay: moonlitMilkyWay(light)};
+}
+
+/** Angle (degrees) between the view centre and a sky direction. */
+export function separationFromView(view: {heading: number; pitch: number}, altitude: number, azimuth: number) {
+  const r = Math.PI / 180;
+  const cos = Math.sin(view.pitch * r) * Math.sin(altitude * r) + Math.cos(view.pitch * r) * Math.cos(altitude * r) * Math.cos((view.heading - azimuth) * r);
+  return Math.acos(Math.max(-1, Math.min(1, cos))) / r;
+}

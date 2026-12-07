@@ -4,7 +4,7 @@ import {objects} from '../src/data';
 import {candidateObjects} from '../src/candidateObjects';
 import {issObject} from '../src/issObject';
 import {namedStarObjects} from '../src/namedStars';
-import {defaultSkyGroups, faintStarFade, shownAtSkyLevel, starMagnitudeLimit} from '../src/skyLevel';
+import {defaultSkyGroups, shownAtSkyLevel, starMagnitudeLimit} from '../src/skyLevel';
 import {decodeFaintStars, faintCount, faintSky} from '../src/binocularStars';
 import {catalogStarPosition, createDirectionProjector, createPreparedPerspectiveProjector, prepareHorizontalDirection} from '../src/skyProjection';
 import {stockholm} from '../src/astronomy';
@@ -42,18 +42,16 @@ describe('F-043 sky levels', () => {
     expect(candidateObjects.some(object => shownAtSkyLevel(object, 'all', {...defaultSkyGroups, candidates: false}))).toBe(false);
   });
 
-  it('raises the star limit with zoom on every level (F-068) and fades stars in', () => {
+  it('raises the star limit with zoom on every level (F-068) evenly, about 1.5 mag per doubling (B-024)', () => {
     for (const level of ['eye', 'binoculars', 'all'] as const) {
-      expect(starMagnitudeLimit(level, 1)).toBe(6.5);
-      expect(starMagnitudeLimit(level, 2)).toBeCloseTo(8.5);
-      expect(starMagnitudeLimit(level, 3)).toBeCloseTo(11);
-      expect(starMagnitudeLimit(level, 6)).toBeCloseTo(12);
+      expect(starMagnitudeLimit(level, 1)).toBeCloseTo(6.85);
+      expect(starMagnitudeLimit(level, 2) - starMagnitudeLimit(level, 1)).toBeCloseTo(1.505, 2);
+      expect(starMagnitudeLimit(level, 4) - starMagnitudeLimit(level, 2)).toBeCloseTo(1.505, 2);
+      // No jump to G 11 at 3× any more (that gave the blanket of stars).
+      expect(starMagnitudeLimit(level, 3)).toBeLessThan(9.5);
     }
-    expect(starMagnitudeLimit('eye', 1.5)).toBeGreaterThan(6.5);
-    expect(starMagnitudeLimit('all', 2.5)).toBeGreaterThan(9);
-    expect(faintStarFade(7.1, 7)).toBe(0);
-    expect(faintStarFade(7, 7)).toBeCloseTo(.25);
-    expect(faintStarFade(6.6, 7)).toBe(1);
+    // Moonlight lowers the limit.
+    expect(starMagnitudeLimit('eye', 1, 1.5)).toBeCloseTo(5.35);
   });
 });
 

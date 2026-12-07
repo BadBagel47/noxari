@@ -22,7 +22,7 @@ import {nextObjectRise, objectPosition, objectPositioner, positionAt, showObject
 import {objects, type SpaceObject} from './data';
 import {candidateObjects} from './candidateObjects';
 import {objectWeight, pickBest, pickRadius, starObject, starWeight, tappableGaiaMagnitude, tappableMagnitude, type PickCandidate} from './starPick';
-import {faintStarBrightness, faintStarFade, shownAtSkyLevel, starMagnitudeLimit, type SkyGroups, type SkyLevel} from './skyLevel';
+import {shownAtSkyLevel, starMagnitudeLimit, type SkyGroups, type SkyLevel} from './skyLevel';
 import {faintCount, faintSky, loadFaintStars, type FaintStars} from './binocularStars';
 import {gaiaStarObject, gaiaTilesNear, loadGaiaIndex, loadGaiaTile, mergeFaintStars, viewCentre, type GaiaIndex, type GaiaTile} from './gaiaStars';
 import {createDirectionProjector, createPerspectiveProjector, createPreparedPerspectiveProjector, horizontalStarCatalog, perspectiveFocal, prepareHorizontalDirection, prepareHorizontalDirections, prepareHorizontalStars, projectPerspective, type MapPoint, type PreparedHorizontalDirection, type ViewDirection} from './skyProjection';
@@ -31,16 +31,17 @@ import {clampViewPitch, groundOpacity} from './groundView';
 import {MilkyWayPainter, milkyWayBasis, type MilkyWayTexture} from './milkyWay';
 import {HorizonGpu, skyRendererPreference} from './horizonGpu';
 import type {PerformanceScene} from './skyPerformance';
-import {darkSkyVisibility, projectedStarVisibility, starRadius, stellarBrightness} from './skyVisibility';
+import {darkSkyVisibility, projectedStarVisibility} from './skyVisibility';
 import {glowSprite} from './starGlow';
 import {landscapeHeight} from './landscape';
 import {starFill} from './starColor';
 import {milkyWayZoomFade} from './milkyWay';
-import {HIPS_BLACK, HipsPainter, MAX_SKY_ZOOM, hipsAlpha} from './hipsPainter';
+import {HIPS_BLACK, HipsPainter, MAX_SKY_ZOOM} from './hipsPainter';
 import {HipsTiles, wantedTiles} from './hipsTiles';
 import {HIPS_SLOTS} from './gpuSky';
-import {drawStarSprite} from './starProfile';
-import {milkyWayMoonFactor} from './moonlight';
+import {STAR_HALO_MIN_RADIUS, drawStarSprite} from './starProfile';
+import {hipsModelAlpha, moonInView, starAdaptation, starModelAlpha, starModelLimit, starModelRadius} from './starModel';
+import {moonState, separationFromView} from './moonlight';
 import {FAINT_TINTS, faintTintGroups} from './gaiaStars';
 import type {usePhoneOrientation} from './usePhoneOrientation';
 import {skyOverlayExclusions} from './objectLabels';
@@ -147,14 +148,20 @@ export function HorizonView({frames, selectedId, time, timeMode, location, label
   // F-043: fainter binocular stars load on demand and rotate with one matrix per time change.
   const [faintData, setFaintData] = useState<FaintStars | null>(null);
   // F-068: fainter stars follow the zoom on every level of detail.
-  const wantsFaint = starMagnitudeLimit(skyLevel, zoom) > 6.5;
+  // F-079 step 2b / B-024: one star model. The limit grows ≈ 1.5 mag per zoom doubling and the eye's
+  // adaptation to moonlight (more with the Moon in view) lowers it; stars' look follows from it.
+  const moon = useMemo(() => moonState(time, location), [time, location]);
+  const adaptation = starAdaptation(moon.light, moonInView(separationFromView(view, moon.altitude, moon.azimuth), zoom));
+  const modelLimit = starModelLimit(zoom, adaptation);
+  const magnitudeLimit = starMagnitudeLimit(skyLevel, zoom, adaptation);
+  const hipsShown = hipsModelAlpha(zoom, modelLimit);
+  const wantsFaint = magnitudeLimit > 6.5;
   useEffect(() => {
     if (!wantsFaint || faintData) return;
     let live = true;
     loadFaintStars(import.meta.env.BASE_URL).then(data => { if (live) setFaintData(data); }).catch(() => {});
     return () => { live = false; };
   }, [wantsFaint, faintData]);
-  const magnitudeLimit = starMagnitudeLimit(skyLevel, zoom);
   // F-061/F-068: Gaia tiles around the view once zoomed past the binocular limit (any level of detail).
   const gaiaWanted = magnitudeLimit > 8.5;
   const [gaiaIndex, setGaiaIndex] = useState<GaiaIndex | null>(null);
@@ -216,7 +223,7 @@ export function HorizonView({frames, selectedId, time, timeMode, location, label
   const preparedBoundaries = useMemo(() => boundaries.map(arc => prepareHorizontalDirections(arc)), [boundaries]);
   const sun = useMemo(() => positionAt(Body.Sun, time, location), [time, location]);
   // F-079: the Milky Way fades in moonlight (simple estimate from the Moon's altitude and phase).
-  const moonDimming = useMemo(() => milkyWayMoonFactor(time, location), [time, location]);
+  const moonDimming = moon.milkyWay;
   // F-055: satellites move about 1°/s, so in live mode they use the wall clock, cached per 200 ms
   // (shared by drawing and tap picking). A plain timer asks the shared scheduler for frames; no extra RAF.
   const satelliteCache = useRef<{key: string; list: SatelliteSky[]}>({key: '', list: []});
@@ -434,7 +441,7 @@ export function HorizonView({frames, selectedId, time, timeMode, location, label
       // F-062/F-063: DSS sky images fade in from 3× (fully from 6×), only in a dark sky. The GPU draws them per
       // pixel; the Canvas fallback paints a coarser picture while the view moves. Tiles around the view
       // (with a margin, so neighbours arrive early) are requested on every frame; the loader skips known ones.
-      const deep = hipsAlpha(zoom) * Math.max(starVisibility, belowReveal);
+      const deep = hipsShown * Math.max(starVisibility, belowReveal);
       if (deep > 0 && hipsPainter.current && hipsTiles.current) {
         const moving = viewMoving;
         const wanted = wantedTiles(view, zoom, time, location, width, height);
@@ -498,20 +505,22 @@ export function HorizonView({frames, selectedId, time, timeMode, location, label
       measurement?.phase('figures');
 
       if (starVisibility > 0 || belowReveal > 0) {
-        if (!renderer?.drawStars(context, width, height, dpr, view, starVisibility, belowReveal, zoom, magnitudeLimit, 1 - .7 * hipsAlpha(zoom))) {
+        if (!renderer?.drawStars(context, width, height, dpr, view, starVisibility, belowReveal, zoom, modelLimit, 1 - .7 * hipsShown)) {
           for (const star of stars) {
             const visibility = projectedStarVisibility(sun.altitude, star.altitude, belowReveal);
             if (visibility <= 0) continue;
             const point = projectStar(star);
             if (!point) continue;
-            const brightness = stellarBrightness(star.magnitude);
+            // F-079 step 2b: opacity and radius from the shared star model, as in the GPU shader.
+            const alpha = starModelAlpha(star.magnitude, modelLimit);
+            if (alpha <= 0) continue;
             // F-049: stars dim a little close to the horizon (atmospheric extinction look).
-            context.globalAlpha = visibility * (.28 + brightness * .72) * (star.altitude < 0 ? 1 : .55 + .45 * Math.min(1, star.altitude / 15));
+            context.globalAlpha = visibility * alpha * (star.altitude < 0 ? 1 : .55 + .45 * Math.min(1, star.altitude / 15));
             // F-079: soft-edged disc with a faint halo, the same profile as the GPU shader.
-            drawStarSprite(context, point.x, point.y, starRadius(star.magnitude), dpr, star.ci);
+            drawStarSprite(context, point.x, point.y, starModelRadius(star.magnitude, modelLimit), dpr, star.ci);
           }
           if (faint && magnitudeLimit > 6.5) {
-            const tint = faint.ci;
+            const tint = faint.ci, faintDim = 1 - .7 * hipsShown;
             const project = createDirectionProjector(view, width, height, zoom);
             const count = faintCount(faint.magnitude, magnitudeLimit), direction = faint.direction;
             // F-061: one pass per colour group, so the fill colour changes a handful of times per frame, not per star.
@@ -525,10 +534,13 @@ export function HorizonView({frames, selectedId, time, timeMode, location, label
                 if (visibility <= 0 || (z < 0 && belowReveal <= 0)) continue;
                 const point = project(direction[i * 3], direction[i * 3 + 1], z);
                 if (!point) continue;
-                const magnitude = faint.magnitude[i];
-                context.globalAlpha = visibility * faintStarBrightness(magnitude) * faintStarFade(magnitude, magnitudeLimit) * (1 - .7 * hipsAlpha(zoom));
-                // A 1.6 px square matches the 0.8 px-radius point on screen and is much cheaper than an arc (F-061: many stars).
-                context.fillRect(point.x - .8, point.y - .8, 1.6, 1.6);
+                const magnitude = faint.magnitude[i], alpha = starModelAlpha(magnitude, modelLimit);
+                if (alpha <= 0) continue;
+                context.globalAlpha = visibility * alpha * faintDim * (z < 0 ? 1 : .55 + .45 * Math.min(1, z / .259));
+                const radius = starModelRadius(magnitude, modelLimit);
+                // Near-point stars: a square of the same size is much cheaper than a sprite (F-061: many stars).
+                if (radius < STAR_HALO_MIN_RADIUS) context.fillRect(point.x - radius, point.y - radius, radius * 2, radius * 2);
+                else drawStarSprite(context, point.x, point.y, radius, dpr, tint ? FAINT_TINTS[group] : null);
               }
               if (!faintGroups) break;
             }
@@ -645,7 +657,7 @@ export function HorizonView({frames, selectedId, time, timeMode, location, label
       return Boolean(animating) || fade.animating || Boolean(artFading);
     };
     frames.setRenderer(render);
-  }, [projectFigure, projectArt, frames, size, view, zoom, stars, figures, boundaries, preparedBoundaries, showFigures, showFigureNames, figureMode, showBoundaries, showArt, showGrid, showEcliptic, showMilkyWay, artSky, ecliptic, reducedMotion, sun.altitude, moonDimming, milkyWay, milkyBasis, sceneKey, time, timeMode, location, performanceScene, phone.active, showLandscape, skyLevel, skyGroups, faint, magnitudeLimit, comparisonStatus.active, selectedId, finderTarget, language, objectTrack, satellitesShown]);
+  }, [projectFigure, projectArt, frames, size, view, zoom, stars, figures, boundaries, preparedBoundaries, showFigures, showFigureNames, figureMode, showBoundaries, showArt, showGrid, showEcliptic, showMilkyWay, artSky, ecliptic, reducedMotion, sun.altitude, moonDimming, milkyWay, milkyBasis, sceneKey, time, timeMode, location, performanceScene, phone.active, showLandscape, skyLevel, skyGroups, faint, magnitudeLimit, modelLimit, hipsShown, comparisonStatus.active, selectedId, finderTarget, language, objectTrack, satellitesShown]);
 
   const move = (heading: number, pitch: number) => onViewChange(current => ({heading: wrap(current.heading + heading), pitch: clampViewPitch(current.pitch + pitch)}));
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {

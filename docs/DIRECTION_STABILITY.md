@@ -2,6 +2,14 @@
 
 **2026-12-06 status: B-001 — new model built (user's “Kör A”); physical check pending.** Following now uses the north-referenced stream directly; see “Compass-first following, 2026-12-06” below. The sections after it describe the earlier stored-offset model and its evidence and are kept as history.
 
+## Adaptive smoothing, 2026-12-07 (B-023)
+
+User report on the phone after B-001: following glided at the start, and the sky still swayed a little while the phone was held still. Cause (code read; not reproduced, simulated sensors are no evidence): the compass stream was followed with a 150 ms time constant, so the compass's own jitter (typically a degree or two on phones) reached the view almost unfiltered, more visibly when zoomed in. The glide at start is the phone's own sensor fusion settling; Noxari can only smooth it, not remove it.
+
+Change (`adaptiveSmoothing` in `src/deviceDirection.ts`): the smoothing time constant depends on the angle between the reading and the shown direction — 900 ms at ≤ 0.6° (noise while still), 110 ms at ≥ 5° (a real turn), log-interpolated in between; still at least 450 ms for 1.2 s after a stream switch. No thresholds to step over and no automatic jumps (the B-001 decision holds). Trade-off: after a turn the last fraction of a degree settles over about a second.
+
+Checks (unit tests with modelled data, not physical evidence): ±1.5° random compass noise moves the view less than 0.8° peak to peak (was ≈ the raw 3°); a 40°/s turn lags at most 6° and settles within 0.5°; the B-001 report case still has no step over 0.5°. The browser scripts now stream poses for 1.6 s. Physical check: hold the phone still in 1× and when zoomed in, then turn, ideally with a direction report before/after.
+
 ## Compass-first following, 2026-12-06
 
 - **Drives the view:** `deviceorientationabsolute` (Android) or `webkitCompassHeading` (iOS, accuracy ≤ 25°), through the same back-of-phone maths as before. Light exponential smoothing of the pointing vector (150 ms; 450 ms for 1.2 s after a hand-over between streams), so a change is never a single step.

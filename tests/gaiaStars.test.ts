@@ -76,8 +76,9 @@ describe('deeper Gaia layer (F-065)', () => {
   });
   it('raises the whole-catalogue limit to G 12 at 6× and makes those stars tappable', async () => {
     const {starMagnitudeLimit} = await import('../src/skyLevel');
-    expect(starMagnitudeLimit('all', 3)).toBeCloseTo(11);
-    expect(starMagnitudeLimit('all', 6)).toBeCloseTo(12);
+    // F-079 step 2b: G 11 at about 8×, G 12 (the deepest catalogue) from about 12×.
+    expect(starMagnitudeLimit('all', 8)).toBeGreaterThan(11);
+    expect(starMagnitudeLimit('all', 13)).toBe(12);
     expect(starMagnitudeLimit('all', 50)).toBe(12);
     expect(starMagnitudeLimit('eye', 50)).toBe(12);
     expect(tappableGaiaMagnitude(6, 12)).toBeCloseTo(12);

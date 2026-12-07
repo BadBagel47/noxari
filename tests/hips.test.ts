@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import {hipsLocate, hipsOrderFor, hipsTilePixel, hipsTileUrl, interleave, loc2xyf} from '../src/hips';
-import {hipsAlpha} from '../src/hipsPainter';
+import {hipsModelAlpha, starModelLimit} from '../src/starModel';
 
 describe('HiPS tiles (F-062)', () => {
   it('puts the poles and the equator on the right HEALPix base faces', () => {
@@ -31,10 +31,14 @@ describe('HiPS tiles (F-062)', () => {
     expect(hipsOrderFor(90 / 60 / 720)).toBeGreaterThan(hipsOrderFor(90 / 10 / 720));
     expect(hipsOrderFor(1e-5)).toBe(9);
   });
-  it('fades images in from 3× to 6×', () => {
-    expect(hipsAlpha(3)).toBe(0);
-    expect(hipsAlpha(4.5)).toBeCloseTo(.5);
-    expect(hipsAlpha(60)).toBe(1);
+  it('fades images in from 3× to 6× in a dark sky, later in moonlight, never below 3× (F-079 step 2b)', () => {
+    const alpha = (zoom: number, adaptation = 0) => hipsModelAlpha(zoom, starModelLimit(zoom, adaptation));
+    expect(alpha(2.9)).toBe(0);
+    expect(alpha(3)).toBeCloseTo(0, 2);
+    expect(alpha(4.5)).toBeGreaterThan(.3);
+    expect(alpha(6)).toBeGreaterThan(.95);
+    expect(alpha(60)).toBe(1);
+    expect(alpha(4.5, 1)).toBeLessThan(alpha(4.5));
   });
 });
 

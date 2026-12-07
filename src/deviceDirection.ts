@@ -58,14 +58,26 @@ const delta = (a: number, b: number) => (a - b + 540) % 360 - 180;
 /** Compass data older than this hands the view to the relative stream. */
 export const COMPASS_STALE_MS = 1000;
 const PAIR_MS = 150;
-const SMOOTH_MS = 150, SWITCH_SMOOTH_MS = 450, SWITCH_WINDOW_MS = 1200;
+const SWITCH_SMOOTH_MS = 450, SWITCH_WINDOW_MS = 1200;
+/**
+ * B-023 (2026-12-07): adaptive smoothing. Compass streams on phones jitter by a degree or two even
+ * when the phone is held still, which shook the view. The time constant now depends on how far the
+ * reading is from the shown direction: small differences (sensor noise while still) are smoothed
+ * heavily, large ones (a real turn) follow quickly. Between the two it changes smoothly (log scale),
+ * so there is no threshold to step over and no automatic jump (the B-001 decision still holds).
+ */
+export const REST_SMOOTH_MS = 900, MOVE_SMOOTH_MS = 110, REST_DEGREES = .6, MOVE_DEGREES = 5;
+export function adaptiveSmoothing(differenceDegrees: number) {
+  const t = Math.max(0, Math.min(1, Math.log(Math.max(differenceDegrees, 1e-6) / REST_DEGREES) / Math.log(MOVE_DEGREES / REST_DEGREES)));
+  return REST_SMOOTH_MS * (MOVE_SMOOTH_MS / REST_SMOOTH_MS) ** t;
+}
 const unit = (heading: number, pitch: number): [number, number, number] => {
   const h = heading * Math.PI / 180, p = pitch * Math.PI / 180;
   return [Math.cos(p) * Math.sin(h), Math.cos(p) * Math.cos(h), Math.sin(p)];
 };
 
 /**
- * B-001 (2026-12-06): follow the north-referenced stream directly, with light vector smoothing,
+ * B-001 (2026-12-06): follow the north-referenced stream directly, with vector smoothing (adaptive, B-023),
  * as geo-kit does. The relative stream is only a stand-in while compass data is missing; its offset
  * is learned from fresh paired readings and it never corrects the compass. Headings are true north:
  * the compass (magnetic) plus the declination at the place. A manual "Align north" adds a fixed
@@ -142,10 +154,13 @@ export class PhoneDirectionTracker {
     const target = unit(heading, pitch);
     const dt = this.smoothedAt === null ? Infinity : Math.max(0, at - this.smoothedAt);
     this.smoothedAt = at;
-    const tau = at - this.switchAt < SWITCH_WINDOW_MS ? SWITCH_SMOOTH_MS : SMOOTH_MS;
     if (!this.smoothed || !Number.isFinite(dt) || dt > 1000) this.smoothed = target;
     else {
-      const k = 1 - Math.exp(-dt / tau), s = this.smoothed;
+      const s = this.smoothed;
+      const difference = Math.acos(Math.max(-1, Math.min(1, s[0] * target[0] + s[1] * target[1] + s[2] * target[2]))) * 180 / Math.PI;
+      // Just after a switch between streams, never faster than the switch glide (no step).
+      const tau = Math.max(adaptiveSmoothing(difference), at - this.switchAt < SWITCH_WINDOW_MS ? SWITCH_SMOOTH_MS : 0);
+      const k = 1 - Math.exp(-dt / tau);
       const next: [number, number, number] = [s[0] + (target[0] - s[0]) * k, s[1] + (target[1] - s[1]) * k, s[2] + (target[2] - s[2]) * k];
       const n = Math.hypot(...next);
       this.smoothed = n > 1e-6 ? [next[0] / n, next[1] / n, next[2] / n] : target;

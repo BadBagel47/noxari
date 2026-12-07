@@ -74,7 +74,10 @@ describe('B-001: follow the compass directly', () => {
     expect(step(first.heading, 10)).toBeLessThan(15);
     let out = first;
     for (let t = 1040; t <= 2000; t += 20) out = tracker.update(absolute(alphaFor(126)), 'deviceorientationabsolute', t)!;
-    expect(out.heading).toBeCloseTo(126, 0);
+    // B-023: the last fraction of a degree settles gently (heavier smoothing near rest).
+    expect(step(out.heading, 126)).toBeLessThan(1);
+    for (let t = 2020; t <= 4000; t += 20) out = tracker.update(absolute(alphaFor(126)), 'deviceorientationabsolute', t)!;
+    expect(step(out.heading, 126)).toBeLessThan(.15);
   });
 
   it('lets the relative stream stand in when the compass pauses, then glides back', () => {
@@ -144,5 +147,46 @@ describe('WMM2025 declination (true north)', () => {
       expect(magneticDeclination(lat, lon, year, alt)).toBeCloseTo(expected, 1);
     // Stockholm 2026: magnetic north lies some degrees east of true north.
     expect(magneticDeclination(59.33, 18.07, 2026.9)).toBeGreaterThan(5);
+  });
+});
+
+describe('adaptive smoothing (B-023)', () => {
+  const absolute = (alpha: number) => ({alpha, beta: 90, gamma: 0, absolute: true});
+  const step = (a: number, b: number) => Math.abs((a - b + 540) % 360 - 180);
+  it('smooths heavily for small differences and lightly for real turns', async () => {
+    const {adaptiveSmoothing, REST_SMOOTH_MS, MOVE_SMOOTH_MS} = await import('../src/deviceDirection');
+    expect(adaptiveSmoothing(.2)).toBe(REST_SMOOTH_MS);
+    expect(adaptiveSmoothing(20)).toBeCloseTo(MOVE_SMOOTH_MS);
+    let previous = Infinity;
+    for (let d = .1; d < 10; d *= 1.3) { const tau = adaptiveSmoothing(d); expect(tau).toBeLessThanOrEqual(previous); previous = tau; }
+  });
+  it('keeps the view nearly still when a held phone reports ±1.5° compass noise', async () => {
+    const {PhoneDirectionTracker} = await import('../src/deviceDirection');
+    const tracker = new PhoneDirectionTracker();
+    let seed = 7;
+    const noise = () => { seed = (seed * 16807) % 2147483647; return (seed / 2147483647 - .5) * 3; };
+    let low = Infinity, high = -Infinity;
+    for (let t = 0; t <= 20000; t += 20) {
+      // alpha runs counter-clockwise: heading = 360 − alpha; true heading 120° plus noise.
+      const out = tracker.update(absolute(360 - 120 - noise()), 'deviceorientationabsolute', t)!;
+      if (t > 3000) { const offset = (out.heading - 120 + 540) % 360 - 180; low = Math.min(low, offset); high = Math.max(high, offset); }
+    }
+    // Raw noise spans 3°; the view should move far less.
+    expect(high - low).toBeLessThan(.8);
+  });
+  it('follows a real turn without lagging far behind', async () => {
+    const {PhoneDirectionTracker} = await import('../src/deviceDirection');
+    const tracker = new PhoneDirectionTracker();
+    for (let t = 0; t <= 1000; t += 20) tracker.update(absolute(360 - 100), 'deviceorientationabsolute', t);
+    let out = null, worst = 0;
+    // Turn at 40°/s for 1.5 s (100° → 160°).
+    for (let t = 1020; t <= 2500; t += 20) {
+      const heading = 100 + (t - 1000) * .04;
+      out = tracker.update(absolute(360 - heading), 'deviceorientationabsolute', t)!;
+      worst = Math.max(worst, step(out.heading, heading));
+    }
+    expect(worst).toBeLessThan(6);
+    for (let t = 2520; t <= 3500; t += 20) out = tracker.update(absolute(360 - 160), 'deviceorientationabsolute', t)!;
+    expect(step(out!.heading, 160)).toBeLessThan(.5);
   });
 });
