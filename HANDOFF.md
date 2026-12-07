@@ -21,7 +21,7 @@ Full historik med testbevis och commits: [docs/HANDOFF_LOG.md](docs/HANDOFF_LOG.
 
 ## Nästa steg
 
-F-079 steg 2A och 2b, B-023 och B-024 är byggda (fysisk kontroll kvar); steg 2c (atmosfär) väntar på användarens val och ska köras i en session som inte läst Stellariums kod. Agentreglerna är nu v1.14 (repot anpassat till v1.6): anpassning enligt SETUP.md väntar på användarens godkännande; fysisk kontroll av B-001 (Följ med kompassen) och F-078 väntar på användaren. Se [BACKLOG.md](BACKLOG.md). Parkerat: se backloggen. Fysisk mobilkontroll av allt från 2026-11-12 väntar på användaren.
+F-079 steg 2A och 2b, B-023 och B-024 är byggda; zoom och panorering är bekräftade av användaren på telefon (2026-12-07), Följ (B-023) är inte rapporterad än; steg 2c (atmosfär) väntar på användarens val och ska köras i en session som inte läst Stellariums kod. Agentreglerna är nu v1.14 (repot anpassat till v1.6): anpassning enligt SETUP.md väntar på användarens godkännande; fysisk kontroll av B-001 (Följ med kompassen) och F-078 väntar på användaren. Se [BACKLOG.md](BACKLOG.md). Parkerat: se backloggen. Fysisk mobilkontroll av allt från 2026-11-12 väntar på användaren.
 
 ## Mål och arbetssätt
 
