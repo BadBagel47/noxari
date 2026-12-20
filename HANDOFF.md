@@ -1,6 +1,6 @@
 # Noxari — handoff
 
-- **Agentregler:** v1.18 inläst 2026-12-20 (repot var anpassat till v1.6 2026-11-13; det som inte kräver godkännande är gjort, resten under ”Pending adaptation”). Globala regler: https://raw.githubusercontent.com/BadBagel47/agent-rules/main/AGENTS.md
+- **Agentregler:** anpassat till v1.18 (2026-12-20; från v1.6). Kvar: kontroll av CodeQL (Pending adaptation 2.1). Globala regler: https://raw.githubusercontent.com/BadBagel47/agent-rules/main/AGENTS.md
 - **Inventory: 2026-11-12** — en gren (`main`), inga öppna PR:er/issues, inga agentspecifika regelfiler, inga hemligheter eller privata koordinater i git-historiken (`.gitignore` täcker `.env`).
 - **Projektspråk:** engelska (README, kod, commits, issues). Appens gränssnitt är tvåspråkigt EN/SV och följer enhetens språk (Auto/SV/EN).
 - **Publicering:** push till `main` → GitHub Actions (`.github/workflows/deploy.yml`, tester + bygge) → GitHub Pages på https://noxari.trythis.one/ (egen domän, HTTPS påtvingat). Agenten pushar direkt till `main`; auto-merge-workflow behövs inte.
@@ -11,12 +11,13 @@ En mobilförst, Stellarium-inspirerad planetariewebbapp (React/TypeScript/Vite) 
 
 ## Senaste ändringar
 
-1. 2026-12-20 — B-025 (”Kör A”): vite 6.4.6 och semver 6.3.2 i låsfilen (kritisk sårbarhet i utvecklingsservern GHSA-p4f5-76q4-ffq7 och medelallvarlig ReDoS, bara utvecklingsverktyg); `npm audit` 0 kända brister; appen i sig oförändrad.
-2. 2026-12-07 — B-023 + B-024 + F-079 steg 2b (”Kör A och B”): Följ dämpar kompassens fladder när telefonen står still men följer direkt vid vridning; en gemensam stjärnmodell i cleanroom (gränsen växer jämnt med zoomen och sänks av månljus, inget stjärntäcke vid 3×, himmelsbilder och Gaia följer samma gräns). Tester, webbläsarskript och skärmbilder i mjukvarurenderare; fysisk kontroll kvar.
-3. 2026-12-06 — F-079 steg 2A (cleanroom, ny session som inte läst Stellariums kod): himmelsbilder utan synlig laddning (förälder först, närmaste laddade förfader medan en ruta saknas, 0,6 s fördröjning för finare rutor, minne för rutor som saknas), stjärnor som mjuk skiva med svag gloria (samma profil i GPU och Canvas, stjärnatlasen borttagen), Vintergatan bleknar i månsken. Tester, webbläsarskript och skärmbilder i mjukvarurenderare; fysisk kontroll kvar.
-4. 2026-12-06 — F-079 steg 1: cleanroom-beskrivning av hur Stellarium löser himlen (himmelsbilder, stjärnor, atmosfär, kataloger, Vintergatan) i docs/research/stellarium-sky.md; steg 2 ska köras i en ny session.
-5. 2026-12-06 — B-001: Följ använder kompassen direkt (sann nord för vald plats, lätt utjämning); rörelsesensorn bara som reserv; inga automatiska hopp; riktningsrapport v3 med tiominutersspår; fysisk kontroll kvar.
-6. 2026-12-06 — F-078 + B-022: appen startar på Nu efter solnedgången (annars kvällshimlen, med förklaring och ”Visa nu”), klockslaget först i sökfältet, valet ”När appen öppnas”; vitest 4.1.12 (0 kända brister i testverktyget); fysisk kontroll kvar.
+1. 2026-12-20 — Anpassning till agentregler v1.18: genomgång mot WEB.md (F-080 föreslagen), F-074 parkerad, beslut om egen design och trythis-infra.
+2. 2026-12-20 — B-025 (”Kör A”): vite 6.4.6 och semver 6.3.2 i låsfilen (kritisk sårbarhet i utvecklingsservern GHSA-p4f5-76q4-ffq7 och medelallvarlig ReDoS, bara utvecklingsverktyg); `npm audit` 0 kända brister; appen i sig oförändrad.
+3. 2026-12-07 — B-023 + B-024 + F-079 steg 2b (”Kör A och B”): Följ dämpar kompassens fladder när telefonen står still men följer direkt vid vridning; en gemensam stjärnmodell i cleanroom (gränsen växer jämnt med zoomen och sänks av månljus, inget stjärntäcke vid 3×, himmelsbilder och Gaia följer samma gräns). Tester, webbläsarskript och skärmbilder i mjukvarurenderare; fysisk kontroll kvar.
+4. 2026-12-06 — F-079 steg 2A (cleanroom, ny session som inte läst Stellariums kod): himmelsbilder utan synlig laddning (förälder först, närmaste laddade förfader medan en ruta saknas, 0,6 s fördröjning för finare rutor, minne för rutor som saknas), stjärnor som mjuk skiva med svag gloria (samma profil i GPU och Canvas, stjärnatlasen borttagen), Vintergatan bleknar i månsken. Tester, webbläsarskript och skärmbilder i mjukvarurenderare; fysisk kontroll kvar.
+5. 2026-12-06 — F-079 steg 1: cleanroom-beskrivning av hur Stellarium löser himlen (himmelsbilder, stjärnor, atmosfär, kataloger, Vintergatan) i docs/research/stellarium-sky.md; steg 2 ska köras i en ny session.
+6. 2026-12-06 — B-001: Följ använder kompassen direkt (sann nord för vald plats, lätt utjämning); rörelsesensorn bara som reserv; inga automatiska hopp; riktningsrapport v3 med tiominutersspår; fysisk kontroll kvar.
+7. 2026-12-06 — F-078 + B-022: appen startar på Nu efter solnedgången (annars kvällshimlen, med förklaring och ”Visa nu”), klockslaget först i sökfältet, valet ”När appen öppnas”; vitest 4.1.12 (0 kända brister i testverktyget); fysisk kontroll kvar.
 
 Full historik med testbevis och commits: [docs/HANDOFF_LOG.md](docs/HANDOFF_LOG.md) och git.
 
@@ -24,13 +25,11 @@ Full historik med testbevis och commits: [docs/HANDOFF_LOG.md](docs/HANDOFF_LOG.
 
 **F-079 steg 2c pausad 2026-12-07:** månljus, natthimmel och dagsljus byggs från Krisciunas och Schaefer (1991, PASP 103, artikeln läst; modellen återger artikelns tabell 2 inom 3 %). Preetham (1999) och Schaefer (1993/1998) för skymning och färg kunde inte hämtas (nätspärr och behörighet); användaren ser över behörigheterna. Påbörjad kod ligger på grenen `claude/f079-step2c-wip` (`src/skyBrightness.ts` + test, ännu inte inkopplad i ritningen). Fortsätt: läs de saknade artiklarna, ersätt den egna skymningsförenklingen och färgerna om de ger bättre underlag, koppla modellen till bakgrunden (en låg-upplöst rastrering som både GPU- och Canvas-vägen använder), till stjärnmodellens anpassning och till Vintergatan.
 
-F-079 steg 2A och 2b, B-023 och B-024 är byggda; zoom och panorering är bekräftade av användaren på telefon (2026-12-07), Följ (B-023) är inte rapporterad än; steg 2c (atmosfär) väntar på användarens val och ska köras i en session som inte läst Stellariums kod. Anpassning till agentregler v1.18 väntar på användarens val (se Pending adaptation); fysisk kontroll av B-001 (Följ med kompassen) och F-078 väntar på användaren. Se [BACKLOG.md](BACKLOG.md). Parkerat: se backloggen. Fysisk mobilkontroll av allt från 2026-11-12 väntar på användaren.
+F-079 steg 2A och 2b, B-023 och B-024 är byggda; zoom och panorering är bekräftade av användaren på telefon (2026-12-07), Följ (B-023) är inte rapporterad än; steg 2c (atmosfär) väntar på användarens val och ska köras i en session som inte läst Stellariums kod. Agentregler v1.18: anpassat 2026-12-20, CodeQL-kontroll kvar för användaren; webbgrunderna föreslagna som F-080; fysisk kontroll av B-001 (Följ med kompassen) och F-078 väntar på användaren. Se [BACKLOG.md](BACKLOG.md). Parkerat: se backloggen. Fysisk mobilkontroll av allt från 2026-11-12 väntar på användaren.
 
 ## Pending adaptation
 
-Från v1.6 → v1.18 (2026-12-20), väntar på användarens val:
-- **1.1 Webbgrunder (WEB.md punkt 1–8):** gå igenom appen mot punkterna (tryckmarkering och fokusring, egen pil i rullistor, symboler på rätt höjd, siffror och ord, mobilgrunder, tillgänglighet, UI-kvalitet) och lägg bristerna i backloggen som ett körförslag. Rekommendation: ja, genomgång först, inga ändringar utan nytt ”Kör”.
-- **1.2 Delad design (WEB.md punkt 9, regel 1.17):** Noxari har egen design (”Obsidian”, F-073) och behåller den. F-074 (eget designrepo) överlappar nu trythis-design, som äger den gemensamma designen. Rekommendation: parkera F-074 och föreslå i stället Obsidian som tema hos trythis-design om användaren vill återanvända den.
+Från v1.6 → v1.18 (2026-12-20); 1.1 och 1.2 körda 2026-12-20 (se Beslut). Kvar:
 - **2.1 Säkerhetsinställningar:** Dependabot-uppdateringar, hemlighetsskanning och push-skydd är på. Om CodeQL (standardinställning, publikt repo) är på syns inte härifrån; användaren kontrollerar på https://github.com/BadBagel47/noxari/settings/security_analysis.
 
 ## Mål och arbetssätt
@@ -40,6 +39,8 @@ Från v1.6 → v1.18 (2026-12-20), väntar på användarens val:
 
 ## Beslut
 
+- 2026-12-20 — Anpassning till agentregler v1.18 (användarens ”Kör A” + ”Ja” till rekommendationerna): appen gås igenom mot WEB.md och bristerna samlas i F-080 (ändras först efter ”Kör”); Noxari behåller sin egen design (Obsidian, WEB.md punkt 9); F-074 parkeras eftersom trythis-design äger den gemensamma designen – Obsidian kan föreslås som tema där.
+- 2026-12-20 — Domäner, DNS, brandvägg, landsspärr och delade nycklar hanteras av trythis-infra-sessionen; publicerade ändringar kontrolleras med Site status i BadBagel47/trythis-status.
 - 2026-11-13 — F-075 (”Kör alla”): nya katalogposter godkända: Caldwell och namngivna djuprymdsobjekt ur samma OpenNGC-pin (be3cd6c…).
 - 2026-11-13 — F-067/F-068 (”Kör A och B”): ett gemensamt val för detaljnivå (Lager och Ikväll); stjärnor och himmelsbilder följer zoom på alla nivåer (ändrar F-043); nivån styr bara objektmarkeringar och förslag.
 - 2026-11-13 — F-063/F-064 (”Kör alla”): DSS-bilder hämtas från tre officiella speglar (MAST på AWS, ESA ESASky, IRSA); zoomgräns 200× i Se dig omkring. AGENTS.md och integritetstexten uppdaterade.
