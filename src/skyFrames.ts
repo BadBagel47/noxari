@@ -42,6 +42,11 @@ export class SkyFrames {
     else this.cancelIfIdle();
   }
 
+  /** Stops `step` only if it is still the running motion (another camera move may have replaced it). */
+  cancelMotion(step: SkyFrameRenderer) {
+    if (this.motion === step) this.setMotion(null);
+  }
+
   setRenderer(renderer: SkyFrameRenderer) {
     this.renderer = renderer;
     this.invalidate();

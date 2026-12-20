@@ -11,12 +11,12 @@ En mobilförst, Stellarium-inspirerad planetariewebbapp (React/TypeScript/Vite) 
 
 ## Senaste ändringar
 
-1. 2026-12-20 — F-079 steg 1c och 2c (”Kör B och C”): en separat session beskrev atmosfären i cleanroom (formler med artikelhänvisningar), den här sessionen byggde från beskrivningen: himlens färg och ljusstyrka från dag genom skymning till natt och i månsken (Schaefer, Preetham, egna visningsvärden), Vintergatan bleknar efter himlens ljusstyrka. Samma bild i GPU och Canvas; fysisk kontroll kvar.
-2. 2026-12-20 — F-079 steg 1c (”Kör B och C”): avsnitt 3 i docs/research/stellarium-sky.md fördjupat i cleanroom (formler för himlens färg och ljusstyrka med hänvisning till artiklarna, kontrollvärden; ingen kod). Läst av en session som inte bygger steg 2c.
-3. 2026-12-20 — Anpassning till agentregler v1.18: genomgång mot WEB.md (F-080 föreslagen), F-074 parkerad, beslut om egen design och trythis-infra.
-4. 2026-12-20 — B-025 (”Kör A”): vite 6.4.6 och semver 6.3.2 i låsfilen (kritisk sårbarhet i utvecklingsservern GHSA-p4f5-76q4-ffq7 och medelallvarlig ReDoS, bara utvecklingsverktyg); `npm audit` 0 kända brister; appen i sig oförändrad.
-5. 2026-12-07 — B-023 + B-024 + F-079 steg 2b (”Kör A och B”): Följ dämpar kompassens fladder när telefonen står still men följer direkt vid vridning; en gemensam stjärnmodell i cleanroom (gränsen växer jämnt med zoomen och sänks av månljus, inget stjärntäcke vid 3×, himmelsbilder och Gaia följer samma gräns). Tester, webbläsarskript och skärmbilder i mjukvarurenderare; fysisk kontroll kvar.
-6. 2026-12-06 — F-079 steg 2A (cleanroom, ny session som inte läst Stellariums kod): himmelsbilder utan synlig laddning (förälder först, närmaste laddade förfader medan en ruta saknas, 0,6 s fördröjning för finare rutor, minne för rutor som saknas), stjärnor som mjuk skiva med svag gloria (samma profil i GPU och Canvas, stjärnatlasen borttagen), Vintergatan bleknar i månsken. Tester, webbläsarskript och skärmbilder i mjukvarurenderare; fysisk kontroll kvar.
+1. 2026-12-20 — F-081 (”Kör A rek”): snabbt fingersvep i Se dig omkring glider vidare och bromsar mjukt (som att bläddra i en lista); dra och släpp stannar som förut. Prövat med simulerade svep; fysisk kontroll kvar.
+2. 2026-12-20 — F-079 steg 1c och 2c (”Kör B och C”): en separat session beskrev atmosfären i cleanroom (formler med artikelhänvisningar), den här sessionen byggde från beskrivningen: himlens färg och ljusstyrka från dag genom skymning till natt och i månsken (Schaefer, Preetham, egna visningsvärden), Vintergatan bleknar efter himlens ljusstyrka. Samma bild i GPU och Canvas; fysisk kontroll kvar.
+3. 2026-12-20 — F-079 steg 1c (”Kör B och C”): avsnitt 3 i docs/research/stellarium-sky.md fördjupat i cleanroom (formler för himlens färg och ljusstyrka med hänvisning till artiklarna, kontrollvärden; ingen kod). Läst av en session som inte bygger steg 2c.
+4. 2026-12-20 — Anpassning till agentregler v1.18: genomgång mot WEB.md (F-080 föreslagen), F-074 parkerad, beslut om egen design och trythis-infra.
+5. 2026-12-20 — B-025 (”Kör A”): vite 6.4.6 och semver 6.3.2 i låsfilen (kritisk sårbarhet i utvecklingsservern GHSA-p4f5-76q4-ffq7 och medelallvarlig ReDoS, bara utvecklingsverktyg); `npm audit` 0 kända brister; appen i sig oförändrad.
+6. 2026-12-07 — B-023 + B-024 + F-079 steg 2b (”Kör A och B”): Följ dämpar kompassens fladder när telefonen står still men följer direkt vid vridning; en gemensam stjärnmodell i cleanroom (gränsen växer jämnt med zoomen och sänks av månljus, inget stjärntäcke vid 3×, himmelsbilder och Gaia följer samma gräns). Tester, webbläsarskript och skärmbilder i mjukvarurenderare; fysisk kontroll kvar.
 
 Full historik med testbevis och commits: [docs/HANDOFF_LOG.md](docs/HANDOFF_LOG.md) och git.
 
@@ -38,6 +38,8 @@ Från v1.6 → v1.18 (2026-12-20); 1.1 och 1.2 körda 2026-12-20 (se Beslut). Kv
 
 ## Beslut
 
+- 2026-12-20 — F-081 (”Kör A rek”): svep med fart glider ungefär som när man bläddrar i en lista, bara i Se dig omkring och bara med finger; dra och släpp glider aldrig.
+- 2026-12-20 — B-026 (användaren): ingen markeringsruta efter tryck på rullistor och andra kontroller, överallt i appen.
 - 2026-12-20 — Anpassning till agentregler v1.18 (användarens ”Kör A” + ”Ja” till rekommendationerna): appen gås igenom mot WEB.md och bristerna samlas i F-080 (ändras först efter ”Kör”); Noxari behåller sin egen design (Obsidian, WEB.md punkt 9); F-074 parkeras eftersom trythis-design äger den gemensamma designen – Obsidian kan föreslås som tema där.
 - 2026-12-20 — Domäner, DNS, brandvägg, landsspärr och delade nycklar hanteras av trythis-infra-sessionen; publicerade ändringar kontrolleras med Site status i BadBagel47/trythis-status.
 - 2026-11-13 — F-075 (”Kör alla”): nya katalogposter godkända: Caldwell och namngivna djuprymdsobjekt ur samma OpenNGC-pin (be3cd6c…).

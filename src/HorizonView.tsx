@@ -43,6 +43,7 @@ import {STAR_HALO_MIN_RADIUS, drawStarSprite} from './starProfile';
 import {hipsModelAlpha, moonInView, starAdaptation, starModelAlpha, starModelLimit, starModelRadius} from './starModel';
 import {moonState, separationFromView} from './moonlight';
 import {SkyBackground, SkyTableCache} from './skyBackground';
+import {FlickTracker, flickStep} from './flick';
 import {milkyWayInSky} from './skyBrightness';
 import {FAINT_TINTS, faintTintGroups} from './gaiaStars';
 import type {usePhoneOrientation} from './usePhoneOrientation';
@@ -78,6 +79,8 @@ type Props = {
   view: ViewDirection;
   onViewChange: Dispatch<SetStateAction<ViewDirection>>;
   onDragViewChange: Dispatch<SetStateAction<ViewDirection>>;
+  /** F-081: the view after a flick; must not cancel the running camera motion (it is called from a motion step). */
+  onGlideViewChange?: Dispatch<SetStateAction<ViewDirection>>;
   finderTarget: SpaceObject | null;
   phone: ReturnType<typeof usePhoneOrientation>;
   onStopFinder: () => void;
@@ -101,7 +104,7 @@ const cardinal = (heading: number, language: 'en' | 'sv') => (language === 'sv' 
 /** Zoom as shown on the control: one decimal below 10×. */
 const zoomLabel = (zoom: number, language: 'en' | 'sv') => `${zoom < 9.95 ? (Math.round(zoom * 10) / 10).toLocaleString(language === 'sv' ? 'sv-SE' : 'en-GB') : Math.round(zoom)}×`;
 
-export function HorizonView({frames, selectedId, time, timeMode, location, label, sunLabel, onSelect, language, view, onViewChange, onDragViewChange, showFigures, showFigureNames, figureMode, showBoundaries, showArt, showGrid, showEcliptic, showMilkyWay, showLandscape = true, dynamicKey, onSelectConstellation, skyLevel, skyGroups, milkyWay, finderTarget, phone, onStopFinder, onFinderDetails, zoomControl, extraObjects = noObjects, pathObject = null, pathMotion = false, showSatellites = false, satellitesKey = 0}: Props) {
+export function HorizonView({frames, selectedId, time, timeMode, location, label, sunLabel, onSelect, language, view, onViewChange, onDragViewChange, onGlideViewChange, showFigures, showFigureNames, figureMode, showBoundaries, showArt, showGrid, showEcliptic, showMilkyWay, showLandscape = true, dynamicKey, onSelectConstellation, skyLevel, skyGroups, milkyWay, finderTarget, phone, onStopFinder, onFinderDetails, zoomControl, extraObjects = noObjects, pathObject = null, pathMotion = false, showSatellites = false, satellitesKey = 0}: Props) {
   const comparisonStatus = useSyncExternalStore(frames.comparison.subscribe, frames.comparison.getSnapshot);
   const [comparisonTrackers] = useState(() => ({current: {pass: -1, reveal: new ConstellationReveal(), cache: new ConstellationDrawingCache(), resolution: new MotionResolution()}}));
   const root = useRef<HTMLDivElement>(null);
@@ -134,6 +137,10 @@ export function HorizonView({frames, selectedId, time, timeMode, location, label
   const resolution = useRef(new MotionResolution());
   const restoreResolution = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reducedMotion = useReducedMotion();
+  // F-081: flick to glide (touch only). The glide runs as the scheduler's camera motion and reads the latest size and zoom from a ref.
+  const flick = useRef(new FlickTracker());
+  const flickStepRef = useRef<((now: number) => boolean) | null>(null);
+  const flickLatest = useRef({width: 0, height: 0, zoom: 1});
   const drag = useRef<{id: number; x: number; y: number; startX: number; startY: number; moved: boolean; marker: HTMLButtonElement | null} | null>(null);
   const touchPoints = useRef(new Map<number, {x: number; y: number}>());
   const pinch = useRef<{distance: number; zoom: number} | null>(null);
@@ -146,6 +153,7 @@ export function HorizonView({frames, selectedId, time, timeMode, location, label
     return () => { if (zoomControl.current === setZoom) zoomControl.current = null; };
   }, [zoomControl, setZoom]);
   const [size, setSize] = useState({width: 0, height: 0});
+  flickLatest.current = {width: size.width, height: size.height, zoom};
   const stars = useMemo(() => prepareHorizontalStars(horizontalStarCatalog(time, location)), [time, location]);
   // F-043: fainter binocular stars load on demand and rotate with one matrix per time change.
   const [faintData, setFaintData] = useState<FaintStars | null>(null);
@@ -649,6 +657,8 @@ export function HorizonView({frames, selectedId, time, timeMode, location, label
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (frames.comparison.active) {frames.comparison.cancel('user-interaction');suppressClick.current = true;event.preventDefault();return;}
     event.currentTarget.dataset.pointerSteering = 'true';
+    // F-081: any new touch stops a glide at once (and the touch itself does nothing more than a normal touch).
+    if (flickStepRef.current) { frames.cancelMotion(flickStepRef.current); flickStepRef.current = null; }
     if (event.target instanceof Element && (event.target.closest('[data-sky-controls]') || (event.target.closest('button') && !event.target.closest('button.sky-object')))) return;
     if (event.pointerType === 'touch') {
       touchPoints.current.set(event.pointerId, {x: event.clientX, y: event.clientY});
@@ -668,6 +678,7 @@ export function HorizonView({frames, selectedId, time, timeMode, location, label
     suppressClick.current = false;
     const marker = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('button.sky-object') : null;
     drag.current = {id: event.pointerId, x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY, moved: false, marker};
+    flick.current.reset();
   };
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
     if (event.pointerType === 'touch' && touchPoints.current.has(event.pointerId)) {
@@ -693,6 +704,7 @@ export function HorizonView({frames, selectedId, time, timeMode, location, label
     const deltaX = event.clientX - drag.current.x;
     const deltaY = event.clientY - drag.current.y;
     drag.current.x = event.clientX; drag.current.y = event.clientY;
+    flick.current.add(event.timeStamp, deltaX, deltaY);
     const focal = perspectiveFocal(size.width, size.height, zoom);
     const horizontalField = 2 * Math.atan(size.width / (2 * focal)) * 180 / Math.PI;
     const verticalField = 2 * Math.atan(size.height / (2 * focal)) * 180 / Math.PI;
@@ -703,8 +715,33 @@ export function HorizonView({frames, selectedId, time, timeMode, location, label
     if (touchPoints.current.size < 2) pinch.current = null;
     if (drag.current?.id === event.pointerId) drag.current = null;
   };
+  const startFlick = (event: PointerEvent<HTMLDivElement>) => {
+    if (reducedMotion || phone.active || !onGlideViewChange || event.pointerType !== 'touch') return;
+    const velocity = flick.current.release(event.timeStamp);
+    flick.current.reset();
+    if (!velocity) return;
+    const glide = onGlideViewChange;
+    let start: number | null = null, last = 0;
+    const step = (now: number) => {
+      if (flickStepRef.current !== step) return false;
+      start ??= now;
+      const elapsed = now - start, move = flickStep(velocity.vx, velocity.vy, last, elapsed);
+      last = elapsed;
+      const {width, height, zoom: z} = flickLatest.current;
+      if (width && height) {
+        const focal = perspectiveFocal(width, height, z);
+        const horizontalField = 2 * Math.atan(width / (2 * focal)) * 180 / Math.PI, verticalField = 2 * Math.atan(height / (2 * focal)) * 180 / Math.PI;
+        glide(current => ({heading: wrap(current.heading - move.dx * horizontalField / width), pitch: clampViewPitch(current.pitch + move.dy * verticalField / height)}));
+      }
+      if (move.done) { flickStepRef.current = null; return false; }
+      return true;
+    };
+    flickStepRef.current = step;
+    frames.setMotion(step);
+  };
   const finishPointer = (event: PointerEvent<HTMLDivElement>) => {
     const gesture = drag.current;
+    if (!pinch.current && gesture?.id === event.pointerId && gesture.moved && touchPoints.current.size <= 1) startFlick(event);
     if (!pinch.current && gesture?.id === event.pointerId && !gesture.moved && gesture.marker?.isConnected && event.pointerType === 'touch') {
       // Touch browsers can omit the compatibility click immediately after a
       // pan. Activate a settled marker tap here and suppress its later click.

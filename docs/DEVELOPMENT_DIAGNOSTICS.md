@@ -90,3 +90,5 @@ More → Performance report → Start controlled comparison compares exact/retai
 
 
 B-003 temporal label regression: `scripts/verify_label_stability.mjs` uses the same external `PLAYWRIGHT_MODULE` / `APP_URL` / `CHROMIUM_PATH` setup as the functional flow script. Default URL is port 58982; `QA_OUTPUT` defaults to `/tmp/noxari-label-stability.json`. It checks real mouse drag/reversal/subpixel oscillation and CDP map pinch in six EN/SV viewport combinations, slot continuity, visibility toggles, active-label rectangles, marker anchoring and label selection. No sensor/GPS requests. Saved synthetic results: `docs/measurements/label-stability.json`.
+
+F-081 flick: `scripts/verify_flick.mjs` (same `PLAYWRIGHT_MODULE` / `APP_URL` / `CHROMIUM_PATH` setup, optional `RENDERER=gpu|canvas`) drives real CDP touch events: a quick swipe glides and stops with no continuous frames afterwards, drag–rest–release and slow drags do not glide, a touch stops a glide without selecting anything, reduced motion disables gliding. Simulated touch is not a phone test.
