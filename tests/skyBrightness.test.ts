@@ -1,68 +1,85 @@
 import {describe, expect, it} from 'vitest';
-import {DARK_ZENITH_NL, SkyModel, darkSky, milkyWayInSky, moonIlluminance, nlToMagnitude, scatteredLight, skyAdaptation, skyColour, twilightFade} from '../src/skyBrightness';
+import {SkyModel, blueShift, extinction, milkyWayInSky, nlToCandela, nlToMagnitude, scatteringFunction, skyChromaticity, skyColour, xyYToRgb, zenithChromaticity, type SkyLights} from '../src/skyBrightness';
 
-describe('Krisciunas and Schaefer (1991) moonlight model (F-079 step 2c)', () => {
-  it('reproduces the paper\'s Table 2 (Moon at Z 60°, k 0.172)', () => {
-    // Table 2 rows (phase angle → B_moon in nL for ρ = 5, 30, 60, 90, 120°); sky positions on the great circle through Moon and zenith.
-    const table: [number, number[]][] = [[30, [7216, 1160, 530, 437, 818]], [60, [3364, 541, 247, 204, 381]], [90, [1351, 217, 99, 82, 153]], [120, [391, 63, 29, 24, 44]]];
-    const rhos = [5, 30, 60, 90, 120], zenith = [55, 30, 0, 30, 60];
-    for (const [alpha, row] of table) row.forEach((expected, i) => {
-      const value = scatteredLight(moonIlluminance(alpha), 60, zenith[i], rhos[i], .172);
-      expect(Math.abs(value / expected - 1)).toBeLessThan(.03);
-    });
+// Control values from docs/research/stellarium-sky.md section 3.10 (Stockholm, March 2026, sea level, 15 °C, 40 %).
+const base: SkyLights = {sun: {altitude: -30, azimuth: 270}, moon: {altitude: -30, azimuth: 90}, moonMagnitude: -10, latitude: 59.3, month: 3, year: 2026};
+/** The control values include Stellarium's own extra night tone (≈ 1 080 nL); Noxari does not add it. */
+const EXTRA_TONE = nlToCandela(1080);
+const zenith = (lights: SkyLights) => nlToCandela(new SkyModel(lights).sample(90, 0).total);
+
+describe('Schaefer (1998) sky brightness (F-079 step 2c)', () => {
+  it('gives the extinction of the control values', () => {
+    expect(extinction(59.3, 3)).toBeCloseTo(.323, 2);
   });
-  it('uses the paper\'s dark sky and magnitude conversion', () => {
-    expect(nlToMagnitude(79)).toBeCloseTo(21.59, 1);
-    expect(darkSky(0)).toBeCloseTo(DARK_ZENITH_NL);
-    expect(darkSky(80)).toBeGreaterThan(darkSky(0));
+  it('gives the dark zenith of the control values (≈ 83.8 nL, 21.5 mag/arcsec²)', () => {
+    const nl = new SkyModel(base).sample(90, 0).total;
+    expect(nl).toBeGreaterThan(80); expect(nl).toBeLessThan(88);
+    expect(nlToMagnitude(nl)).toBeCloseTo(21.5, 1);
+  });
+  it('follows the twilight control table at the zenith', () => {
+    for (const [h, value] of [[0, 1.6e2], [-3, 9.5], [-6, .58], [-9, .035 - EXTRA_TONE]] as const) {
+      const ratio = zenith({...base, sun: {altitude: h, azimuth: 270}}) / value;
+      expect(ratio).toBeGreaterThan(.85); expect(ratio).toBeLessThan(1.15);
+    }
+  });
+  it('is brighter towards the Sun in twilight and darkens monotonically', () => {
+    const sky = new SkyModel({...base, sun: {altitude: -6, azimuth: 270}});
+    expect(sky.sample(10, 270).total).toBeGreaterThan(sky.sample(10, 90).total);
+    let previous = Infinity;
+    for (let h = 0; h >= -25; h -= .5) {
+      const value = zenith({...base, sun: {altitude: h, azimuth: 270}});
+      expect(value).toBeLessThanOrEqual(previous * 1.0001); previous = value;
+    }
+  });
+  it('follows the full Moon control value (Moon 40° up, Sun −30°)', () => {
+    const value = zenith({...base, moon: {altitude: 40, azimuth: 90}, moonMagnitude: -12.7});
+    const ratio = value / (1.1e-2 - EXTRA_TONE);
+    expect(ratio).toBeGreaterThan(.8); expect(ratio).toBeLessThan(1.2);
+  });
+  it('lets the Moon in gradually after moonrise', () => {
+    const at = (altitude: number) => zenith({...base, moon: {altitude, azimuth: 90}, moonMagnitude: -12.7});
+    expect(at(-1)).toBeCloseTo(at(-20), 8);
+    expect(at(3)).toBeLessThan(at(12));
+  });
+  it('sums aureole, Mie and Rayleigh scattering', () => {
+    expect(scatteringFunction(90)).toBeCloseTo(6.2e7 / 8100 + 10 ** (6.15 - 90 / 40) + 10 ** 5.36 * 1.06, -2);
+    expect(scatteringFunction(5)).toBeGreaterThan(scatteringFunction(30));
   });
 });
 
-describe('sky in twilight, moonlight and night (F-079 step 2c)', () => {
-  const night = {sun: {altitude: -30, azimuth: 0}, moon: {altitude: -20, azimuth: 180}, moonPhaseAngle: 0};
-  it('is the dark sky at night and brighter towards the horizon', () => {
-    const sky = new SkyModel(night);
-    expect(sky.sample(90, 0).total / DARK_ZENITH_NL).toBeCloseTo(1, 2);
-    expect(sky.sample(5, 0).total).toBeGreaterThan(sky.sample(60, 0).total);
+describe('sky colour (Preetham 1999, Jensen et al. 2001, own display values)', () => {
+  it('matches the zenith chromaticity control values', () => {
+    const at = (degrees: number, T: number) => zenithChromaticity(degrees * Math.PI / 180, T);
+    expect(at(30, .96).x).toBeCloseTo(.250, 2); expect(at(30, .96).y).toBeCloseTo(.253, 2);
+    expect(at(90, 2).x).toBeCloseTo(.283, 2); expect(at(90, 2).y).toBeCloseTo(.304, 2);
   });
-  it('brightens the whole sky by about 3–4 magnitudes under a high full Moon, most near the Moon', () => {
-    const sky = new SkyModel({...night, moon: {altitude: 50, azimuth: 180}});
-    const zenith = sky.sample(90, 0).total;
-    expect(nlToMagnitude(DARK_ZENITH_NL) - nlToMagnitude(zenith)).toBeGreaterThan(2.5);
-    expect(nlToMagnitude(DARK_ZENITH_NL) - nlToMagnitude(zenith)).toBeLessThan(4.5);
-    expect(sky.sample(45, 180).total).toBeGreaterThan(sky.sample(45, 0).total);
+  it('is the zenith chromaticity at the zenith', () => {
+    const ts = 50 * Math.PI / 180, z = zenithChromaticity(ts), c = skyChromaticity(0, ts, ts);
+    expect(c.x).toBeCloseTo(z.x, 6); expect(c.y).toBeCloseTo(z.y, 6);
   });
-  it('darkens monotonically through twilight and is dark by about −18°', () => {
-    let previous = Infinity;
-    for (let h = 0; h >= -24; h -= .5) {
-      const sky = new SkyModel({...night, sun: {altitude: h, azimuth: 270}});
-      const value = sky.sample(90, 0).total;
-      expect(value).toBeLessThanOrEqual(previous);
-      previous = value;
-    }
-    const dusk = new SkyModel({...night, sun: {altitude: -18, azimuth: 270}}).sample(90, 0).total;
-    expect(dusk / DARK_ZENITH_NL).toBeLessThan(1.5);
-    expect(twilightFade(0)).toBe(0);
+  it('shifts dim light to night blue and keeps bright light', () => {
+    expect(blueShift(.4, .4, 1e-4)).toMatchObject({x: .25, y: .25});
+    expect(blueShift(.4, .4, 10)).toMatchObject({x: .4, y: .4, Y: 10});
   });
-  it('is continuous at sunset and brighter towards the Sun in twilight', () => {
-    const before = new SkyModel({...night, sun: {altitude: .05, azimuth: 270}}).sample(60, 90).total;
-    const after = new SkyModel({...night, sun: {altitude: -.05, azimuth: 270}}).sample(60, 90).total;
-    expect(Math.abs(after / before - 1)).toBeLessThan(.15);
-    const sky = new SkyModel({...night, sun: {altitude: -6, azimuth: 270}});
-    expect(sky.sample(5, 270).total).toBeGreaterThan(sky.sample(5, 90).total);
+  it('converts D65 white to neutral sRGB', () => {
+    const [r, g, b] = xyYToRgb(.3127, .329, .5);
+    expect(Math.abs(r - g)).toBeLessThan(2); expect(Math.abs(g - b)).toBeLessThan(2);
   });
-  it('keeps the navy night colour and gets bluer and lighter with brightness', () => {
-    expect(skyColour(new SkyModel(night), 90, 0).map(Math.round)).toEqual([10, 19, 34]);
-    const day = skyColour(new SkyModel({...night, sun: {altitude: 40, azimuth: 180}}), 70, 0);
-    expect(day[2]).toBeGreaterThan(150);
-    const dusk = new SkyModel({...night, sun: {altitude: -4, azimuth: 270}});
-    const towards = skyColour(dusk, 3, 270), away = skyColour(dusk, 3, 90);
-    expect(towards[0] - towards[2]).toBeGreaterThan(away[0] - away[2]);
+  it('keeps the navy night, a blue day and an orange sunset horizon', () => {
+    const colour = (lights: SkyLights, altitude: number, azimuth: number) => {
+      const model = new SkyModel(lights), nl = model.sample(altitude, azimuth).total;
+      return skyColour(model, altitude, azimuth, nl, nlToCandela(model.sample(5, lights.sun.azimuth).total) * .2);
+    };
+    const night = colour(base, 90, 0);
+    expect(night[2]).toBeLessThan(45); expect(night[2]).toBeGreaterThan(night[0]);
+    const day = colour({...base, sun: {altitude: 30, azimuth: 180}}, 80, 0);
+    expect(day[2]).toBeGreaterThan(200); expect(day[2]).toBeGreaterThan(day[0] + 80);
+    const sunset = colour({...base, sun: {altitude: -2, azimuth: 270}}, 3, 270);
+    expect(sunset[0]).toBeGreaterThan(sunset[2] + 60);
   });
-  it('turns sky brightness into fewer stars and a fainter Milky Way', () => {
-    expect(skyAdaptation(1)).toBe(0);
-    expect(skyAdaptation(16)).toBeCloseTo(1.5, 1);
+  it('fades the Milky Way with the mean sky brightness', () => {
     expect(milkyWayInSky(1)).toBe(1);
-    expect(milkyWayInSky(30)).toBeLessThan(.2);
+    expect(milkyWayInSky(5)).toBeLessThan(.5);
+    expect(milkyWayInSky(60)).toBeLessThan(.01);
   });
 });

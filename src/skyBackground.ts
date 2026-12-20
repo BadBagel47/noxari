@@ -11,12 +11,12 @@
  * Below the horizon the horizon's colour is used (the ground covers it; the below-horizon simulation
  * paints its own dark sky on top).
  */
-import {DARK_ZENITH_NL, SkyModel, skyColour, type SkyLights} from './skyBrightness';
+import {DISPLAY, SkyModel, nlToCandela, skyColour, type SkyLights} from './skyBrightness';
 import {perspectiveFocal, type ViewDirection} from './skyProjection';
 
 const RAD = Math.PI / 180;
-/** Table steps: 2° in altitude (0–90), 4° in azimuth (0–360, wrapping). */
-export const ALT_STEP = 2, AZ_STEP = 4;
+/** Table steps: 3° in altitude (0–90), 5° in azimuth (0–360, wrapping); the description's grid is about 7°. */
+export const ALT_STEP = 3, AZ_STEP = 5;
 const ALT_N = 90 / ALT_STEP + 1, AZ_N = 360 / AZ_STEP;
 
 export type SkyTable = {
@@ -26,16 +26,20 @@ export type SkyTable = {
 };
 
 export function buildSkyTable(lights: SkyLights): SkyTable {
-  const model = new SkyModel(lights);
-  const rgb = new Float32Array(ALT_N * AZ_N * 3), ratio = new Float32Array(ALT_N * AZ_N);
-  for (let i = 0; i < ALT_N; i++) {
-    const altitude = i * ALT_STEP;
-    for (let j = 0; j < AZ_N; j++) {
-      const azimuth = j * AZ_STEP, k = i * AZ_N + j;
-      const sample = model.sample(altitude, azimuth), colour = skyColour(model, altitude, azimuth, sample.total);
-      rgb[k * 3] = colour[0]; rgb[k * 3 + 1] = colour[1]; rgb[k * 3 + 2] = colour[2];
-      ratio[k] = sample.total / sample.dark;
-    }
+  const model = new SkyModel(lights), dark = model.darkZenith;
+  const rgb = new Float32Array(ALT_N * AZ_N * 3), ratio = new Float32Array(ALT_N * AZ_N), nl = new Float32Array(ALT_N * AZ_N);
+  // Pass 1: brightness everywhere; the eye adapts to the brightest part of the sky (the table is
+  // view-independent, so it can be cached by time and place).
+  let brightest = 0;
+  for (let i = 0; i < ALT_N; i++) for (let j = 0; j < AZ_N; j++) {
+    const k = i * AZ_N + j, value = model.sample(i * ALT_STEP, j * AZ_STEP).total;
+    nl[k] = value; ratio[k] = value / dark; if (value > brightest) brightest = value;
+  }
+  const adaptation = nlToCandela(brightest) * DISPLAY.scale;
+  // Pass 2: colours.
+  for (let i = 0; i < ALT_N; i++) for (let j = 0; j < AZ_N; j++) {
+    const k = i * AZ_N + j, colour = skyColour(model, i * ALT_STEP, j * AZ_STEP, nl[k], adaptation);
+    rgb[k * 3] = colour[0]; rgb[k * 3 + 1] = colour[1]; rgb[k * 3 + 2] = colour[2];
   }
   return {rgb, ratio};
 }
@@ -49,7 +53,7 @@ export class SkyTableCache {
   private table: SkyTable | null = null;
   get(lights: SkyLights) {
     const q = (value: number, step: number) => Math.round(value / step);
-    const key = [q(lights.sun.altitude, .25), q(lights.sun.azimuth, 1), q(lights.moon.altitude, .5), q(lights.moon.azimuth, 1), q(lights.moonPhaseAngle, 1)].join('|');
+    const key = [q(lights.sun.altitude, .25), q(lights.sun.azimuth, 1), q(lights.moon.altitude, .5), q(lights.moon.azimuth, 1), q(lights.moonMagnitude, .05), q(lights.latitude, 1), lights.month, lights.year].join('|');
     if (key !== this.key || !this.table) { this.key = key; this.table = buildSkyTable(lights); }
     return this.table;
   }
@@ -131,4 +135,3 @@ export class SkyBackground {
   }
 }
 
-export {DARK_ZENITH_NL};
