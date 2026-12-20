@@ -8,7 +8,7 @@ Senast uppdaterad 2026-12-20. Bokstäverna gäller bara den senast visade listan
 
 **A — F-080: webbgrunder enligt WEB.md** (standardmodell, medelnivå; skärmbilder i telefon- och datorbredd). Egen pil i rullistan, 16 px i textfält, mörkt färgschema på hela sidan, hover bara med mus, rätt tangentbord, symboler och siffror, större tryckytor; kvalitetsgenomgång som nya förslag.
 
-**B — F-079 steg 2c: atmosfär** (stark modell, session som inte läst Stellariums kod) — väntar på artiklarna (Preetham 1999 och Schaefer 1993/1998 nås fortfarande inte 2026-12-20: users.cs.utah.edu spärrad, ADS svarar 403). Påbörjad kod på grenen claude/f079-step2c-wip.
+**B — F-079 steg 2c: atmosfär** (stark modell, session som inte läst Stellariums kod) — väntar på artiklarna (Preetham 1999 och Schaefer 1993/1998 nås inte 2026-12-20: adressen till Preetham är öppnad i miljön men filen är borttagen (404), ADS svarar 403; användaren kan ladda upp egna kopior). Påbörjad kod på grenen claude/f079-step2c-wip.
 
 **Parkerat:** F-074 (designrepo, se trythis-design), B-004 (ryckighet), B-007 (första Följ – observeras), F-009 (mobiltester), F-010 (månkalibrering), F-011 (kamera/AR), resterande del av F-037 (mjuk Följ-start).
 

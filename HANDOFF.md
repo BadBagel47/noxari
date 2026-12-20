@@ -68,7 +68,7 @@ Från v1.6 → v1.18 (2026-12-20); 1.1 och 1.2 körda 2026-12-20 (se Beslut). Kv
 
 ## Begränsningar och engångsåtgärder
 
-- 2026-12-20: noxari.trythis.one ligger bakom Sverige-spärren (trythis-infra) och nås inte från molnsessionerna; publicerade ändringar kontrolleras med flödet Site status i repot BadBagel47/trythis-status. Domäner, DNS, brandvägg och delade nycklar går via trythis-infra-sessionen. Dependabot-varningar går inte att läsa härifrån (listan kommer tom, inställnings-API:t svarar 403); kodskanning och hemlighetsvarningar likaså spärrade. Preetham-artikeln (users.cs.utah.edu) spärrad i nätet, ADS svarar 403.
+- 2026-12-20: noxari.trythis.one ligger bakom Sverige-spärren (trythis-infra) och nås inte från molnsessionerna; publicerade ändringar kontrolleras med flödet Site status i repot BadBagel47/trythis-status. Domäner, DNS, brandvägg och delade nycklar går via trythis-infra-sessionen. Dependabot-varningar går inte att läsa härifrån (listan kommer tom, inställnings-API:t svarar 403); kodskanning och hemlighetsvarningar likaså spärrade. Preetham-artikeln: users.cs.utah.edu tillagd i miljön 2026-12-20 (användarens ”Q3 ja”), men filen finns inte längre där (404); ADS svarar 403 för Schaefer.
 
 - 2026-12-06: Playwright finns i miljön som `/opt/node-tools/node_modules/playwright/index.mjs` (sätt `PLAYWRIGHT_MODULE`) och Chromium som `/opt/pw-browsers/chromium` (`CHROMIUM_PATH`). `verify_surface_comparison` och `verify_performance_report` faller på en bildruta för mycket i viloläge även på bygget före F-079 steg 2A (tidskänsliga i mjukvarurenderaren).
 
