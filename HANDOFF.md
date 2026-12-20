@@ -11,7 +11,8 @@ En mobilförst, Stellarium-inspirerad planetariewebbapp (React/TypeScript/Vite) 
 
 ## Senaste ändringar
 
-1. 2026-12-07 — B-023 + B-024 + F-079 steg 2b (”Kör A och B”): Följ dämpar kompassens fladder när telefonen står still men följer direkt vid vridning; en gemensam stjärnmodell i cleanroom (gränsen växer jämnt med zoomen och sänks av månljus, inget stjärntäcke vid 3×, himmelsbilder och Gaia följer samma gräns). Tester, webbläsarskript och skärmbilder i mjukvarurenderare; fysisk kontroll kvar.
+1. 2026-12-20 — B-025 (”Kör A”): vite 6.4.6 och semver 6.3.2 i låsfilen (kritisk sårbarhet i utvecklingsservern GHSA-p4f5-76q4-ffq7 och medelallvarlig ReDoS, bara utvecklingsverktyg); `npm audit` 0 kända brister; appen i sig oförändrad.
+2. 2026-12-07 — B-023 + B-024 + F-079 steg 2b (”Kör A och B”): Följ dämpar kompassens fladder när telefonen står still men följer direkt vid vridning; en gemensam stjärnmodell i cleanroom (gränsen växer jämnt med zoomen och sänks av månljus, inget stjärntäcke vid 3×, himmelsbilder och Gaia följer samma gräns). Tester, webbläsarskript och skärmbilder i mjukvarurenderare; fysisk kontroll kvar.
 2. 2026-12-06 — F-079 steg 2A (cleanroom, ny session som inte läst Stellariums kod): himmelsbilder utan synlig laddning (förälder först, närmaste laddade förfader medan en ruta saknas, 0,6 s fördröjning för finare rutor, minne för rutor som saknas), stjärnor som mjuk skiva med svag gloria (samma profil i GPU och Canvas, stjärnatlasen borttagen), Vintergatan bleknar i månsken. Tester, webbläsarskript och skärmbilder i mjukvarurenderare; fysisk kontroll kvar.
 3. 2026-12-06 — F-079 steg 1: cleanroom-beskrivning av hur Stellarium löser himlen (himmelsbilder, stjärnor, atmosfär, kataloger, Vintergatan) i docs/research/stellarium-sky.md; steg 2 ska köras i en ny session.
 4. 2026-12-06 — B-001: Följ använder kompassen direkt (sann nord för vald plats, lätt utjämning); rörelsesensorn bara som reserv; inga automatiska hopp; riktningsrapport v3 med tiominutersspår; fysisk kontroll kvar.
@@ -20,8 +21,6 @@ En mobilförst, Stellarium-inspirerad planetariewebbapp (React/TypeScript/Vite) 
 Full historik med testbevis och commits: [docs/HANDOFF_LOG.md](docs/HANDOFF_LOG.md) och git.
 
 ## Nästa steg
-
-**Säkerhet 2026-12-20:** B-025 (vite 6.4.5 med kritisk sårbarhet i utvecklingsservern) föreslagen som körning A.
 
 **F-079 steg 2c pausad 2026-12-07:** månljus, natthimmel och dagsljus byggs från Krisciunas och Schaefer (1991, PASP 103, artikeln läst; modellen återger artikelns tabell 2 inom 3 %). Preetham (1999) och Schaefer (1993/1998) för skymning och färg kunde inte hämtas (nätspärr och behörighet); användaren ser över behörigheterna. Påbörjad kod ligger på grenen `claude/f079-step2c-wip` (`src/skyBrightness.ts` + test, ännu inte inkopplad i ritningen). Fortsätt: läs de saknade artiklarna, ersätt den egna skymningsförenklingen och färgerna om de ger bättre underlag, koppla modellen till bakgrunden (en låg-upplöst rastrering som både GPU- och Canvas-vägen använder), till stjärnmodellens anpassning och till Vintergatan.
 
