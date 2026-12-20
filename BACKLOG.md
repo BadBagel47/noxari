@@ -8,7 +8,9 @@ Senast uppdaterad 2026-12-20. Bokstäverna gäller bara den senast visade listan
 
 **A — F-080: webbgrunder enligt WEB.md** (standardmodell, medelnivå; skärmbilder i telefon- och datorbredd). Egen pil i rullistan, 16 px i textfält, mörkt färgschema på hela sidan, hover bara med mus, rätt tangentbord, symboler och siffror, större tryckytor; kvalitetsgenomgång som nya förslag.
 
-**B — F-079 steg 2c: atmosfär** (stark modell, session som inte läst Stellariums kod) — väntar på artiklarna (Preetham 1999 och Schaefer 1993/1998 nås inte 2026-12-20: adressen till Preetham är öppnad i miljön men filen är borttagen (404), ADS svarar 403; användaren kan ladda upp egna kopior). Påbörjad kod på grenen claude/f079-step2c-wip.
+**B — F-079 steg 1c: fördjupad cleanroom-beskrivning av atmosfären** (stark modell, **ny session som får läsa Stellariums kod men inte bygger**). Skriver i docs/research/stellarium-sky.md formlerna för himlens färg och ljusstyrka (Preetham 1999, Schaefer 1998) i egna ord, i den ordning de används, med koefficienterna hänvisade till artiklarna; ingen kod. Ersätter de artiklar som inte går att hämta.
+
+**C — F-079 steg 2c: atmosfär** (stark modell, session som inte läst Stellariums kod, t.ex. sessionen 2026-12-20) — bygger på B. Påbörjad kod på grenen claude/f079-step2c-wip (månljus och natthimmel från Krisciunas och Schaefer 1991).
 
 **Parkerat:** F-074 (designrepo, se trythis-design), B-004 (ryckighet), B-007 (första Följ – observeras), F-009 (mobiltester), F-010 (månkalibrering), F-011 (kamera/AR), resterande del av F-037 (mjuk Följ-start).
 
