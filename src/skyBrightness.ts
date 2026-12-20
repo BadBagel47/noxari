@@ -136,8 +136,8 @@ export function skyRampColour(level: number): [number, number, number] {
 const WARM: [number, number, number] = [255, 158, 98], ROSE: [number, number, number] = [176, 104, 136];
 
 /** RGB (0–255) for a direction; `level` = log10(B / dark zenith). */
-export function skyColour(model: SkyModel, altitude: number, azimuth: number): [number, number, number] {
-  const {total} = model.sample(altitude, azimuth), level = Math.log10(total / DARK_ZENITH_NL);
+export function skyColour(model: SkyModel, altitude: number, azimuth: number, total = model.sample(altitude, azimuth).total): [number, number, number] {
+  const level = Math.log10(total / DARK_ZENITH_NL);
   const colour = skyRampColour(level);
   // Warm glow towards the Sun near the horizon around sunset and in civil/nautical twilight.
   const h = model.lights.sun.altitude;
