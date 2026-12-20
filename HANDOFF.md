@@ -1,6 +1,6 @@
 # Noxari — handoff
 
-- **Agentregler:** anpassat till v1.6 (2026-11-13; ändring från v1.5: rapporter undviker onödiga tekniska detaljer och anger verifieringsnivå i klartext). Globala regler: https://raw.githubusercontent.com/BadBagel47/agent-rules/main/AGENTS.md
+- **Agentregler:** v1.18 inläst 2026-12-20 (repot var anpassat till v1.6 2026-11-13; det som inte kräver godkännande är gjort, resten under ”Pending adaptation”). Globala regler: https://raw.githubusercontent.com/BadBagel47/agent-rules/main/AGENTS.md
 - **Inventory: 2026-11-12** — en gren (`main`), inga öppna PR:er/issues, inga agentspecifika regelfiler, inga hemligheter eller privata koordinater i git-historiken (`.gitignore` täcker `.env`).
 - **Projektspråk:** engelska (README, kod, commits, issues). Appens gränssnitt är tvåspråkigt EN/SV och följer enhetens språk (Auto/SV/EN).
 - **Publicering:** push till `main` → GitHub Actions (`.github/workflows/deploy.yml`, tester + bygge) → GitHub Pages på https://noxari.trythis.one/ (egen domän, HTTPS påtvingat). Agenten pushar direkt till `main`; auto-merge-workflow behövs inte.
@@ -21,9 +21,18 @@ Full historik med testbevis och commits: [docs/HANDOFF_LOG.md](docs/HANDOFF_LOG.
 
 ## Nästa steg
 
+**Säkerhet 2026-12-20:** B-025 (vite 6.4.5 med kritisk sårbarhet i utvecklingsservern) föreslagen som körning A.
+
 **F-079 steg 2c pausad 2026-12-07:** månljus, natthimmel och dagsljus byggs från Krisciunas och Schaefer (1991, PASP 103, artikeln läst; modellen återger artikelns tabell 2 inom 3 %). Preetham (1999) och Schaefer (1993/1998) för skymning och färg kunde inte hämtas (nätspärr och behörighet); användaren ser över behörigheterna. Påbörjad kod ligger på grenen `claude/f079-step2c-wip` (`src/skyBrightness.ts` + test, ännu inte inkopplad i ritningen). Fortsätt: läs de saknade artiklarna, ersätt den egna skymningsförenklingen och färgerna om de ger bättre underlag, koppla modellen till bakgrunden (en låg-upplöst rastrering som både GPU- och Canvas-vägen använder), till stjärnmodellens anpassning och till Vintergatan.
 
-F-079 steg 2A och 2b, B-023 och B-024 är byggda; zoom och panorering är bekräftade av användaren på telefon (2026-12-07), Följ (B-023) är inte rapporterad än; steg 2c (atmosfär) väntar på användarens val och ska köras i en session som inte läst Stellariums kod. Agentreglerna är nu v1.14 (repot anpassat till v1.6): anpassning enligt SETUP.md väntar på användarens godkännande; fysisk kontroll av B-001 (Följ med kompassen) och F-078 väntar på användaren. Se [BACKLOG.md](BACKLOG.md). Parkerat: se backloggen. Fysisk mobilkontroll av allt från 2026-11-12 väntar på användaren.
+F-079 steg 2A och 2b, B-023 och B-024 är byggda; zoom och panorering är bekräftade av användaren på telefon (2026-12-07), Följ (B-023) är inte rapporterad än; steg 2c (atmosfär) väntar på användarens val och ska köras i en session som inte läst Stellariums kod. Anpassning till agentregler v1.18 väntar på användarens val (se Pending adaptation); fysisk kontroll av B-001 (Följ med kompassen) och F-078 väntar på användaren. Se [BACKLOG.md](BACKLOG.md). Parkerat: se backloggen. Fysisk mobilkontroll av allt från 2026-11-12 väntar på användaren.
+
+## Pending adaptation
+
+Från v1.6 → v1.18 (2026-12-20), väntar på användarens val:
+- **1.1 Webbgrunder (WEB.md punkt 1–8):** gå igenom appen mot punkterna (tryckmarkering och fokusring, egen pil i rullistor, symboler på rätt höjd, siffror och ord, mobilgrunder, tillgänglighet, UI-kvalitet) och lägg bristerna i backloggen som ett körförslag. Rekommendation: ja, genomgång först, inga ändringar utan nytt ”Kör”.
+- **1.2 Delad design (WEB.md punkt 9, regel 1.17):** Noxari har egen design (”Obsidian”, F-073) och behåller den. F-074 (eget designrepo) överlappar nu trythis-design, som äger den gemensamma designen. Rekommendation: parkera F-074 och föreslå i stället Obsidian som tema hos trythis-design om användaren vill återanvända den.
+- **2.1 Säkerhetsinställningar:** Dependabot-uppdateringar, hemlighetsskanning och push-skydd är på. Om CodeQL (standardinställning, publikt repo) är på syns inte härifrån; användaren kontrollerar på https://github.com/BadBagel47/noxari/settings/security_analysis.
 
 ## Mål och arbetssätt
 
@@ -58,6 +67,8 @@ F-079 steg 2A och 2b, B-023 och B-024 är byggda; zoom och panorering är bekrä
 - 2026-12-06 — Lösningar från projekt med starkare licens (t.ex. Stellarium, AGPL/GPL) studeras bara i cleanroom: en session läser och skriver en beskrivning utan kod, en annan session som inte sett koden bygger från beskrivningen (F-079).
 
 ## Begränsningar och engångsåtgärder
+
+- 2026-12-20: noxari.trythis.one ligger bakom Sverige-spärren (trythis-infra) och nås inte från molnsessionerna; publicerade ändringar kontrolleras med flödet Site status i repot BadBagel47/trythis-status. Domäner, DNS, brandvägg och delade nycklar går via trythis-infra-sessionen. Dependabot-varningar går inte att läsa härifrån (listan kommer tom, inställnings-API:t svarar 403); kodskanning och hemlighetsvarningar likaså spärrade. Preetham-artikeln (users.cs.utah.edu) spärrad i nätet, ADS svarar 403.
 
 - 2026-12-06: Playwright finns i miljön som `/opt/node-tools/node_modules/playwright/index.mjs` (sätt `PLAYWRIGHT_MODULE`) och Chromium som `/opt/pw-browsers/chromium` (`CHROMIUM_PATH`). `verify_surface_comparison` och `verify_performance_report` faller på en bildruta för mycket i viloläge även på bygget före F-079 steg 2A (tidskänsliga i mjukvarurenderaren).
 
