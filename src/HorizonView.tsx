@@ -42,6 +42,8 @@ import {HIPS_SLOTS} from './gpuSky';
 import {STAR_HALO_MIN_RADIUS, drawStarSprite} from './starProfile';
 import {hipsModelAlpha, moonInView, starAdaptation, starModelAlpha, starModelLimit, starModelRadius} from './starModel';
 import {moonState, separationFromView} from './moonlight';
+import {SkyBackground, SkyTableCache} from './skyBackground';
+import {milkyWayInSky} from './skyBrightness';
 import {FAINT_TINTS, faintTintGroups} from './gaiaStars';
 import type {usePhoneOrientation} from './usePhoneOrientation';
 import {skyOverlayExclusions} from './objectLabels';
@@ -223,7 +225,9 @@ export function HorizonView({frames, selectedId, time, timeMode, location, label
   const preparedBoundaries = useMemo(() => boundaries.map(arc => prepareHorizontalDirections(arc)), [boundaries]);
   const sun = useMemo(() => positionAt(Body.Sun, time, location), [time, location]);
   // F-079: the Milky Way fades in moonlight (simple estimate from the Moon's altitude and phase).
-  const moonDimming = moon.milkyWay;
+  const skyLights = useMemo(() => ({sun: {altitude: sun.altitude, azimuth: sun.azimuth}, moon: {altitude: moon.altitude, azimuth: moon.azimuth}, moonMagnitude: Illumination(Body.Moon, time).mag, latitude: location.latitude, month: time.getUTCMonth() + 1, year: time.getUTCFullYear()}), [sun, moon, time, location.latitude]);
+  const skyTables = useRef(new SkyTableCache());
+  const skyBackground = useRef(new SkyBackground());
   // F-055: satellites move about 1°/s, so in live mode they use the wall clock, cached per 200 ms
   // (shared by drawing and tap picking). A plain timer asks the shared scheduler for frames; no extra RAF.
   const satelliteCache = useRef<{key: string; list: SatelliteSky[]}>({key: '', list: []});
@@ -374,28 +378,9 @@ export function HorizonView({frames, selectedId, time, timeMode, location, label
       const projectStar = createPreparedPerspectiveProjector(view, width, height, true, belowReveal > 0, zoom);
       // Limit path commands to the visible viewport plus a small overscan.
       const projectBoundary = createPreparedPerspectiveProjector(view, width, height, true, belowReveal > 0, zoom, 48);
-      // F-039: darker zenith and a soft glow toward the horizon, anchored to the real horizon line.
-      const skyTop = Math.min(0, horizonY - height * 1.4), skyBottom = Math.max(horizonY, 1);
-      const sky = context.createLinearGradient(0, skyTop, 0, skyBottom);
-      // F-061 step 1: a deep navy night sky like a dark site (F-057 was near-black), lighter toward the horizon; twilight/day keep their blue.
-      sky.addColorStop(0, daylight ? `rgb(${Math.round(10 + 48 * daylight)},${Math.round(19 + 87 * daylight)},${Math.round(34 + 146 * daylight)})` : '#0a1322');
-      sky.addColorStop(.62, daylight ? `rgb(${Math.round(13 + 61 * daylight)},${Math.round(24 + 100 * daylight)},${Math.round(41 + 151 * daylight)})` : '#0d1829');
-      sky.addColorStop(1, daylight ? `rgb(${Math.round(22 + 76 * daylight)},${Math.round(35 + 109 * daylight)},${Math.round(58 + 150 * daylight)})` : '#16233a');
-      context.fillStyle = sky;
-      context.fillRect(0, 0, width, height);
-      const twilight = sun.altitude > -18 && sun.altitude < 4 ? Math.min(1, (sun.altitude + 18) / 16) : 0;
-      if (twilight > 0) {
-        const glowPoint = projectPerspective({altitude: 0, azimuth: sun.azimuth}, view, width, height, false, true, zoom);
-        if (glowPoint) {
-          const radius = Math.max(width, height) * (.55 + .5 * twilight);
-          const glow = context.createRadialGradient(glowPoint.x, horizonY, 0, glowPoint.x, horizonY, radius);
-          glow.addColorStop(0, `rgba(255,${Math.round(150 + 40 * twilight)},${Math.round(90 + 60 * twilight)},${(.42 * twilight * twilight).toFixed(3)})`);
-          glow.addColorStop(.45, `rgba(190,110,140,${(.16 * twilight * twilight).toFixed(3)})`);
-          glow.addColorStop(1, 'rgba(60,70,140,0)');
-          context.fillStyle = glow;
-          context.fillRect(0, 0, width, height);
-        }
-      }
+      // F-079 step 2c: the sky's colour and brightness in every direction (twilight, moonlight, night) from
+      // the sky-brightness model, painted as one coarse picture shared by the GPU and Canvas paths.
+      const skyStats = skyBackground.current.paint(context, skyTables.current.get(skyLights), view, width, height, zoom);
 
       // F-049: a faint haze band (air glow / extinction) just above the horizon.
       if (daylight < 1 && horizonY > 0) {
@@ -432,7 +417,8 @@ export function HorizonView({frames, selectedId, time, timeMode, location, label
       if (milkyWay && fade.values.milkyWay > 0) {
         // F-039: the Milky Way steps back a little where drawings are shown, so they read on top.
         // F-060: as in planetarium programs the glow steps back when zooming in, so resolved stars read on top of it.
-        const visibility = Math.max(0, Math.min(1, (-sun.altitude - 8) / 10)) * moonDimming * fade.values.milkyWay * (1 - .25 * fade.values.art) * milkyWayZoomFade(zoom);
+        // F-079 step 2c: twilight and moonlight fade the band through the mean sky brightness in view.
+        const visibility = milkyWayInSky(skyStats.mean) * fade.values.milkyWay * (1 - .25 * fade.values.art) * milkyWayZoomFade(zoom);
         if (!renderer?.drawMilkyWay(context, width, height, dpr, view, visibility, belowReveal > 0, zoom, milkyBasis, sceneKey)) {
           milkyWayPainter.current.draw(context, milkyWay, time, location, width, height, visibility, view, belowReveal > 0, zoom, viewMoving);
         }
@@ -657,7 +643,7 @@ export function HorizonView({frames, selectedId, time, timeMode, location, label
       return Boolean(animating) || fade.animating || Boolean(artFading);
     };
     frames.setRenderer(render);
-  }, [projectFigure, projectArt, frames, size, view, zoom, stars, figures, boundaries, preparedBoundaries, showFigures, showFigureNames, figureMode, showBoundaries, showArt, showGrid, showEcliptic, showMilkyWay, artSky, ecliptic, reducedMotion, sun.altitude, moonDimming, milkyWay, milkyBasis, sceneKey, time, timeMode, location, performanceScene, phone.active, showLandscape, skyLevel, skyGroups, faint, magnitudeLimit, modelLimit, hipsShown, comparisonStatus.active, selectedId, finderTarget, language, objectTrack, satellitesShown]);
+  }, [projectFigure, projectArt, frames, size, view, zoom, stars, figures, boundaries, preparedBoundaries, showFigures, showFigureNames, figureMode, showBoundaries, showArt, showGrid, showEcliptic, showMilkyWay, artSky, ecliptic, reducedMotion, sun.altitude, skyLights, milkyWay, milkyBasis, sceneKey, time, timeMode, location, performanceScene, phone.active, showLandscape, skyLevel, skyGroups, faint, magnitudeLimit, modelLimit, hipsShown, comparisonStatus.active, selectedId, finderTarget, language, objectTrack, satellitesShown]);
 
   const move = (heading: number, pitch: number) => onViewChange(current => ({heading: wrap(current.heading + heading), pitch: clampViewPitch(current.pitch + pitch)}));
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
