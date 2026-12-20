@@ -36,6 +36,10 @@ Tidigare `HANDOVER.md`, flyttad oförändrad vid anpassningen till agentregler v
 
 - 2026-12-06 — Flyttat från HANDOFF.md: 2026-11-13 — B-020 + F-076: objektguiden i Obsidian-glas (kort, knappar, namnskylt som inte krockar med andra etiketter) och Guida slår på Följ i samma tryck på telefon; på dator stannar guiden i manuellt läge; fysisk kontroll kvar.
 - 2026-12-06 — F-079 steg 1 (Opus, ”Kör A”): Stellarium Web Engine klonad till /home/user/research (utanför repot), lästa delar: kärnans punkt-för-magnitud och ögonmodell, tänkt teleskop, tonmappning, HiPS-laddning, stjärnlager, DSS, Vintergatan, atmosfär och himmelsljusstyrka, punkt-shader. Resultat bara i docs/research/stellarium-sky.md. Den här sessionen ska inte bygga steg 2.
+- 2026-12-20 — Flyttat från HANDOFF.md: 2026-12-06 — F-079 steg 1: cleanroom-beskrivning av hur Stellarium löser himlen (himmelsbilder, stjärnor, atmosfär, kataloger, Vintergatan) i docs/research/stellarium-sky.md; steg 2 ska köras i en ny session.
+- 2026-12-20 — Flyttat från HANDOFF.md: 2026-12-06 — B-001: Följ använder kompassen direkt (sann nord för vald plats, lätt utjämning); rörelsesensorn bara som reserv; inga automatiska hopp; riktningsrapport v3 med tiominutersspår; fysisk kontroll kvar.
+- 2026-12-20 — Flyttat från HANDOFF.md: 2026-12-06 — F-078 + B-022: appen startar på Nu efter solnedgången (annars kvällshimlen, med förklaring och ”Visa nu”), klockslaget först i sökfältet, valet ”När appen öppnas”; vitest 4.1.12 (0 kända brister i testverktyget); fysisk kontroll kvar.
+- 2026-12-20 — F-079 steg 1c (”Kör B och C”): Stellarium Web Engine e7ed3c8 klonad till /tmp/swe (utanför repot); lästa delar: himlens ljusstyrka, atmosfärslagret och dess skuggning, tonmappning och anpassning, Vintergatans styrka. Krisciunas och Schaefer (1991) hämtad från ADS och läst; Preetham (1999) och Schaefer (1998) gick inte att hämta (värdar spärrade eller filen borta). Kontrollvärden räknade med ett fristående skript i /tmp (inte incheckat). Resultat bara i docs/research/stellarium-sky.md avsnitt 3.
 
 ## Agentregler och inventering
 
