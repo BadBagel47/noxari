@@ -11,12 +11,12 @@ En mobilförst, Stellarium-inspirerad planetariewebbapp (React/TypeScript/Vite) 
 
 ## Senaste ändringar
 
-1. 2026-12-20 — F-081 (”Kör A rek”): snabbt fingersvep i Se dig omkring glider vidare och bromsar mjukt (som att bläddra i en lista); dra och släpp stannar som förut. Prövat med simulerade svep; fysisk kontroll kvar.
-2. 2026-12-20 — F-079 steg 1c och 2c (”Kör B och C”): en separat session beskrev atmosfären i cleanroom (formler med artikelhänvisningar), den här sessionen byggde från beskrivningen: himlens färg och ljusstyrka från dag genom skymning till natt och i månsken (Schaefer, Preetham, egna visningsvärden), Vintergatan bleknar efter himlens ljusstyrka. Samma bild i GPU och Canvas; fysisk kontroll kvar.
-3. 2026-12-20 — F-079 steg 1c (”Kör B och C”): avsnitt 3 i docs/research/stellarium-sky.md fördjupat i cleanroom (formler för himlens färg och ljusstyrka med hänvisning till artiklarna, kontrollvärden; ingen kod). Läst av en session som inte bygger steg 2c.
-4. 2026-12-20 — Anpassning till agentregler v1.18: genomgång mot WEB.md (F-080 föreslagen), F-074 parkerad, beslut om egen design och trythis-infra.
-5. 2026-12-20 — B-025 (”Kör A”): vite 6.4.6 och semver 6.3.2 i låsfilen (kritisk sårbarhet i utvecklingsservern GHSA-p4f5-76q4-ffq7 och medelallvarlig ReDoS, bara utvecklingsverktyg); `npm audit` 0 kända brister; appen i sig oförändrad.
-6. 2026-12-07 — B-023 + B-024 + F-079 steg 2b (”Kör A och B”): Följ dämpar kompassens fladder när telefonen står still men följer direkt vid vridning; en gemensam stjärnmodell i cleanroom (gränsen växer jämnt med zoomen och sänks av månljus, inget stjärntäcke vid 3×, himmelsbilder och Gaia följer samma gräns). Tester, webbläsarskript och skärmbilder i mjukvarurenderare; fysisk kontroll kvar.
+1. 2026-12-21 — B-026: ingen markeringsruta efter tryck på rullistor, fält och knappar (tangentbord behåller den); knappen Använd under Avancerat har appens utseende.
+2. 2026-12-20 — F-081 (”Kör A rek”): snabbt fingersvep i Se dig omkring glider vidare och bromsar mjukt (som att bläddra i en lista); dra och släpp stannar som förut. Prövat med simulerade svep; fysisk kontroll kvar.
+3. 2026-12-20 — F-079 steg 1c och 2c (”Kör B och C”): en separat session beskrev atmosfären i cleanroom (formler med artikelhänvisningar), den här sessionen byggde från beskrivningen: himlens färg och ljusstyrka från dag genom skymning till natt och i månsken (Schaefer, Preetham, egna visningsvärden), Vintergatan bleknar efter himlens ljusstyrka. Samma bild i GPU och Canvas; fysisk kontroll kvar.
+4. 2026-12-20 — F-079 steg 1c (”Kör B och C”): avsnitt 3 i docs/research/stellarium-sky.md fördjupat i cleanroom (formler för himlens färg och ljusstyrka med hänvisning till artiklarna, kontrollvärden; ingen kod). Läst av en session som inte bygger steg 2c.
+5. 2026-12-20 — Anpassning till agentregler v1.18: genomgång mot WEB.md (F-080 föreslagen), F-074 parkerad, beslut om egen design och trythis-infra.
+6. 2026-12-20 — B-025 (”Kör A”): vite 6.4.6 och semver 6.3.2 i låsfilen (kritisk sårbarhet i utvecklingsservern GHSA-p4f5-76q4-ffq7 och medelallvarlig ReDoS, bara utvecklingsverktyg); `npm audit` 0 kända brister; appen i sig oförändrad.
 
 Full historik med testbevis och commits: [docs/HANDOFF_LOG.md](docs/HANDOFF_LOG.md) och git.
 

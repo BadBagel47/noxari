@@ -249,6 +249,18 @@ function App() {
 
   useEffect(() => { localStorage.setItem('noxari-saved', JSON.stringify(saved)); }, [saved]);
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);
+  // B-026: focus rings only for keyboard navigation; any pointer (tap, click, pen) hides them again.
+  useEffect(() => {
+    const root = document.documentElement;
+    const keyboard = (event: KeyboardEvent) => {
+      const typing = event.target instanceof HTMLElement && event.target.matches('input, textarea, select, [contenteditable="true"]');
+      if (event.key === 'Tab' || (!typing && event.key.startsWith('Arrow'))) root.dataset.input = 'keyboard';
+    };
+    const pointer = () => { delete root.dataset.input; };
+    window.addEventListener('keydown', keyboard, true);
+    window.addEventListener('pointerdown', pointer, true);
+    return () => { window.removeEventListener('keydown', keyboard, true); window.removeEventListener('pointerdown', pointer, true); };
+  }, []);
   useEffect(() => { localStorage.setItem(LANGUAGE_PREFERENCE_KEY, langPreference); }, [langPreference]);
   useEffect(() => { localStorage.setItem('noxari-red-mode', redMode ? '1' : '0'); }, [redMode]);
   useEffect(() => {

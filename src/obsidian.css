@@ -269,3 +269,14 @@
 .sky-app .sky-statusbar .top-search-field button.top-search-now{flex-shrink:0;height:30px;min-height:0;padding:0 10px;margin-right:2px;border-radius:15px;background:var(--ob-accent-soft);border:1px solid var(--ob-accent-line);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;color:var(--ob-accent-text);font-size:13px;font-weight:650}
 
 .sky-app .sky-statusbar .top-search-field button.top-search-now:hover{background:rgba(169,194,255,.22)}
+
+/* B-026 (user decision 2026-12-20): no focus box after a tap or click anywhere. Keyboard users keep the
+   ring: <html data-input="keyboard"> is set by Tab/arrow navigation and cleared by any pointer (main.tsx).
+   Text fields show where you type with a brighter border instead of a box. */
+html:not([data-input="keyboard"]) :focus{outline:none!important}
+html:not([data-input="keyboard"]) .sky-workspace button.sky-object:focus-visible:not(:active) .sky-point{outline:none}
+.sky-app .field-row:focus-within{border-color:var(--ob-accent-line)}
+.sky-app .advanced-fields input:focus{border-color:var(--ob-accent-line)}
+/* B-026: the coordinates' Apply button had the browser's own white look. */
+.sky-app .advanced-fields .control-button{flex-basis:100%;min-height:44px;padding:0 16px;border:1px solid var(--ob-hair-strong);border-radius:10px;background:var(--ob-raised-strong);color:var(--ob-text);font:inherit;font-size:15px;font-weight:650;-webkit-user-select:none;user-select:none;transition:background-color .15s,transform .1s}
+.sky-app .advanced-fields .control-button:active{background:rgba(255,255,255,.14);transform:scale(.98)}
